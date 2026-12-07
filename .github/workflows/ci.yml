@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------- 后端
+  backend:
+    name: Backend · Java 17 · Spring Boot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build & test
+        working-directory: server
+        # 测试使用内存 H2，不依赖外部数据库；含 Spring 上下文启动测试
+        run: mvn -B -ntp verify
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: server/target/surefire-reports/
+          retention-days: 7
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: glucopilot-server-jar
+          path: server/target/glucopilot-server.jar
+          retention-days: 7
+
+  # ---------------------------------------------------------------- AI 服务
+  ai-service:
+    name: AI Service · Python 3.12 · FastAPI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+
+      - name: Install dependencies
+        working-directory: ai-service
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests
+        working-directory: ai-service
+        env:
+          # CI 中不连接 Java 后端，工具调用会自动降级
+          LLM_PROVIDER: mock
+        run: python -m pytest tests -q --color=yes
+
+      - name: Smoke test service boot & health
+        working-directory: ai-service
+        env:
+          LLM_PROVIDER: mock
+        run: |
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          grep -q '"status":"UP"' /tmp/health.json
+          curl -fsS -X POST http://127.0.0.1:8000/v1/rag/search \
+            -H 'Content-Type: application/json' \
+            -d '{"query":"低血糖怎么处理","top_k":3}' | head -c 600
+          curl -fsS -X POST http://127.0.0.1:8000/v1/eval/run \
+            -H 'Content-Type: application/json' -d '{}' | head -c 600
+
+  # ---------------------------------------------------------------- 运营端
+  web-admin:
+    name: Web Admin · Vue 3 · TypeScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: web-admin/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: web-admin
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        working-directory: web-admin
+        run: pnpm typecheck
+
+      - name: Build
+        working-directory: web-admin
+        run: pnpm build
+
+  # ---------------------------------------------------------------- 患者端
+  web-patient:
+    name: Web Patient · Vue 3 · Vant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: web-patient/pnpm-lock.yaml
+
+      - name: Install
+        working-directory: web-patient
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        working-directory: web-patient
+        run: pnpm typecheck
+
+      - name: Build
+        working-directory: web-patient
+        run: pnpm build

@@ -1,0 +1,21 @@
+# 统一换行符，避免 Windows 开发 / Linux 部署之间产生无意义的 diff 与脚本执行错误
+* text=auto
+
+# 脚本按各自平台约定
+*.sh   text eol=lf
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+
+# 这些是二进制，不做任何转换
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.ico  binary
+*.jar  binary
+*.woff binary
+*.woff2 binary
+
+# 锁文件在 diff 里噪音很大
+pnpm-lock.yaml linguist-generated=true

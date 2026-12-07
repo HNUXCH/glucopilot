@@ -1,0 +1,49 @@
+# ===== Java / Maven =====
+target/
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+.build/
+.mvn/
+dependency-reduced-pom.xml
+
+# ===== 运行时数据 =====
+server/data/
+logs/
+*.log
+*.mv.db
+*.trace.db
+*.lock.db
+
+# ===== Node / 前端 =====
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+.pnpm-store/
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+pytest-cache-files-*/
+ai-service/.cache/
+ai-service/.env
+ai-service/models/
+
+# ===== IDE / OS =====
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 本地工具链（不入库） =====
+maven-settings.local.xml
+
+# jieba 分词运行时缓存（首次运行自动生成，勿入库）
+ai-service/jieba.cache
