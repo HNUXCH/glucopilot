@@ -1,0 +1,106 @@
+// =============================================================================
+// GlucoPilot 糖航 · 患者端设计 Token
+// 主题：温暖、可信赖、有生命力的健康 App
+// 仅存放编译期变量与 mixin（不输出 CSS），由 index.scss 映射为 CSS 变量
+// =============================================================================
+
+// ---------------------------------- 品牌色 ----------------------------------
+$c-primary: #12b5a5;
+$c-primary-deep: #0b9d90;
+$c-primary-light: #38d9c0;
+$c-primary-soft: #e7f8f5;
+$grad-primary: linear-gradient(135deg, #12b5a5, #38d9c0);
+$grad-primary-soft: linear-gradient(135deg, rgba(18, 181, 165, 0.12), rgba(56, 217, 192, 0.06));
+
+// ---------------------------------- 语义色 ----------------------------------
+$c-low: #3b82f6;
+$c-low-soft: #eaf2fe;
+$c-in-range: #22c55e;
+$c-in-range-soft: #e9f9ef;
+$c-high: #f59e0b;
+$c-high-soft: #fef4e6;
+$c-very-high: #ef4444;
+$c-very-high-soft: #fdecec;
+
+// ---------------------------------- 中性色 ----------------------------------
+$c-bg: #f4f7f9;
+$c-card: #ffffff;
+$c-text: #16323a;
+$c-text-2: #6b8089;
+$c-text-3: #9aafb7;
+$c-border: #edf2f3;
+$c-divider: #f1f5f6;
+
+// ----------------------------------- 圆角 -----------------------------------
+$radius-card: 18px;
+$radius-button: 999px;
+$radius-input: 12px;
+$radius-pill: 999px;
+
+// ----------------------------------- 阴影 -----------------------------------
+$shadow-card: 0 6px 20px rgba(12, 74, 74, 0.08);
+$shadow-card-lg: 0 14px 40px rgba(12, 74, 74, 0.12);
+$shadow-primary: 0 10px 24px rgba(18, 181, 165, 0.28);
+
+// ----------------------------------- 字号 -----------------------------------
+$font-xl: 20px;
+$font-lg: 17px;
+$font-md: 15px;
+$font-body: 14px;
+$font-sm: 13px;
+$font-caption: 12px;
+
+// ----------------------------------- 动效 -----------------------------------
+$ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+$ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+// ---------------------------------- Mixins ----------------------------------
+@mixin text-ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@mixin line-clamp($lines: 2) {
+  display: -webkit-box;
+  -webkit-line-clamp: $lines;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@mixin flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@mixin flex-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+@mixin card($radius: $radius-card) {
+  background: $c-card;
+  border-radius: $radius;
+  box-shadow: $shadow-card;
+}
+
+@mixin tap-scale {
+  transition: transform 0.16s $ease-out, opacity 0.16s $ease-out;
+  &:active {
+    transform: scale(0.96);
+    opacity: 0.88;
+  }
+}
+
+@mixin gradient-text {
+  background: $grad-primary;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@mixin safe-bottom($extra: 0px) {
+  padding-bottom: calc(#{$extra} + env(safe-area-inset-bottom, 0px));
+}

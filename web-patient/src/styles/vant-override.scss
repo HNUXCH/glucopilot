@@ -1,0 +1,396 @@
+@use './tokens' as *;
+
+/* =============================== Vant 4 主题覆盖 =============================== */
+:root {
+  --van-primary-color: #{$c-primary};
+  --van-success-color: #{$c-in-range};
+  --van-danger-color: #{$c-very-high};
+  --van-warning-color: #{$c-high};
+
+  --van-text-color: #{$c-text};
+  --van-text-color-2: #{$c-text-2};
+  --van-text-color-3: #{$c-text-3};
+  --van-background: #{$c-bg};
+  --van-background-2: #{$c-card};
+  --van-background-3: #{$c-card};
+  --van-border-color: #{$c-border};
+  --van-active-color: #f2f7f7;
+
+  --van-radius-sm: 8px;
+  --van-radius-md: 12px;
+  --van-radius-lg: 18px;
+  --van-radius-max: 999px;
+
+  --van-font-size-xs: 10px;
+  --van-font-size-sm: 12px;
+  --van-font-size-md: 14px;
+  --van-font-size-lg: 16px;
+
+  --van-cell-vertical-padding: 14px;
+  --van-cell-horizontal-padding: 0px;
+  --van-cell-background: transparent;
+  --van-cell-group-background: transparent;
+  --van-cell-border-color: #{$c-divider};
+  --van-cell-value-color: #{$c-text-2};
+  --van-field-label-color: #{$c-text-2};
+  --van-field-input-text-color: #{$c-text};
+  --van-field-placeholder-text-color: #a9bcc2;
+  --van-field-word-limit-color: #{$c-text-3};
+
+  --van-button-default-height: 46px;
+  --van-button-default-font-size: 15px;
+  --van-button-border-radius: 999px;
+  --van-button-primary-background: #{$c-primary};
+  --van-button-primary-border-color: #{$c-primary};
+
+  --van-tabbar-height: 58px;
+  --van-tabbar-background: rgba(255, 255, 255, 0.96);
+  --van-tabbar-item-active-color: #{$c-primary};
+  --van-tabbar-item-text-color: #8aa0a8;
+  --van-tabbar-item-icon-size: 21px;
+  --van-tabbar-item-font-size: 10px;
+  --van-tabbar-item-active-background: transparent;
+
+  --van-popup-round-radius: 24px;
+  --van-popup-background: #{$c-card};
+  --van-overlay-background: rgba(9, 38, 43, 0.48);
+
+  --van-picker-background: #{$c-card};
+  --van-picker-confirm-action-color: #{$c-primary};
+  --van-picker-cancel-action-color: #{$c-text-2};
+  --van-picker-option-text-color: #{$c-text};
+  --van-picker-option-font-size: 15px;
+  --van-picker-toolbar-height: 48px;
+
+  --van-switch-on-background: #{$c-primary};
+  --van-switch-background: #e4ecee;
+  --van-switch-size: 24px;
+
+  --van-pull-refresh-head-text-color: #{$c-text-3};
+  --van-pull-refresh-head-font-size: 12px;
+
+  --van-toast-background: rgba(22, 50, 58, 0.93);
+  --van-toast-border-radius: 14px;
+  --van-toast-font-size: 13px;
+  --van-toast-text-color: #fff;
+
+  --van-dialog-width: 320px;
+  --van-dialog-border-radius: 22px;
+  --van-dialog-background: #{$c-card};
+  --van-dialog-message-color: #{$c-text-2};
+  --van-dialog-confirm-button-text-color: #{$c-primary};
+  --van-dialog-header-font-weight: 600;
+
+  --van-loading-spinner-color: #{$c-primary};
+  --van-list-text-color: #{$c-text-3};
+  --van-list-font-size: 12px;
+  --van-empty-description-color: #{$c-text-3};
+}
+
+/* --------------------------------- 按钮 --------------------------------- */
+.van-button--primary {
+  border: none;
+  background: $grad-primary;
+  box-shadow: $shadow-primary;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+
+  &::before {
+    display: none;
+  }
+
+  &:active {
+    filter: brightness(0.96);
+    transform: scale(0.99);
+  }
+}
+
+.van-button--round {
+  border-radius: $radius-button;
+}
+
+.van-button--primary.van-button--disabled {
+  opacity: 1;
+  color: rgba(255, 255, 255, 0.92);
+  background: linear-gradient(135deg, #a5d9d3, #bfe8e1);
+  box-shadow: none;
+}
+
+.van-button--plain.van-button--primary {
+  background: $c-primary-soft;
+  box-shadow: none;
+  color: $c-primary;
+
+  &::before {
+    display: block;
+    border-color: rgba(18, 181, 165, 0.35);
+  }
+}
+
+.van-button--default {
+  background: #fff;
+  border-color: $c-border;
+  color: $c-text;
+}
+
+/* --------------------------------- 单元格 --------------------------------- */
+.van-cell {
+  background: transparent;
+  padding: 14px 0;
+  color: $c-text;
+
+  &::after {
+    border-bottom-color: $c-divider;
+  }
+
+  &:last-child::after {
+    display: none;
+  }
+}
+
+.van-cell__title {
+  font-size: 14px;
+}
+
+.van-cell__value {
+  font-size: 13px;
+  color: $c-text-2;
+}
+
+.van-field__label {
+  color: $c-text-2;
+  font-size: 13px;
+}
+
+.van-field__control {
+  color: $c-text;
+  font-size: 14px;
+
+  &::placeholder {
+    color: #a9bcc2;
+  }
+}
+
+.van-field__word-limit {
+  color: $c-text-3;
+}
+
+/* --------------------------------- Tabbar --------------------------------- */
+.van-tabbar {
+  left: 0;
+  right: 0;
+  max-width: 480px;
+  margin: 0 auto;
+  overflow: visible;
+  border-top: none;
+  background: rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 0 -6px 22px rgba(12, 74, 74, 0.07);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.van-tabbar-item {
+  font-size: 10px;
+  transition: color 0.2s $ease-out;
+}
+
+.van-tabbar-item__icon {
+  margin-bottom: 3px;
+  transition: transform 0.22s $ease-spring;
+}
+
+.van-tabbar-item--active .van-tabbar-item__icon {
+  transform: translateY(-1px) scale(1.04);
+}
+
+.van-tabbar-item--active {
+  font-weight: 600;
+}
+
+/* --------------------------------- 弹层 --------------------------------- */
+.van-popup--bottom {
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  border-radius: 24px 24px 0 0;
+}
+
+.van-popup__close-icon {
+  color: $c-text-3;
+}
+
+.van-overlay {
+  backdrop-filter: blur(2px);
+}
+
+/* --------------------------------- Picker --------------------------------- */
+.van-picker {
+  background: #fff;
+
+  &__toolbar {
+    padding: 0 16px;
+  }
+
+  &__title {
+    font-size: 15px;
+    font-weight: 600;
+    color: $c-text;
+  }
+
+  &__confirm {
+    font-weight: 600;
+  }
+
+  &__column {
+    font-size: 15px;
+  }
+
+  &__mask {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.35)),
+      linear-gradient(0deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.35));
+  }
+}
+
+/* ------------------------------ NumberKeyboard ------------------------------ */
+.van-number-keyboard {
+  left: 0;
+  right: 0;
+  max-width: 480px;
+  margin: 0 auto;
+  background: #edf3f4;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.van-number-keyboard__body {
+  padding: 6px;
+}
+
+.van-number-keyboard .van-key {
+  margin: 3px;
+  border-radius: 10px;
+  background: #fff;
+  color: $c-text;
+  font-size: 22px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(12, 74, 74, 0.06);
+}
+
+.van-number-keyboard .van-key--blue {
+  background: $c-primary !important;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.van-number-keyboard .van-key--gray {
+  background: #e2eaec;
+  font-size: 16px;
+}
+
+.van-number-keyboard .van-number-keyboard__close-button {
+  color: $c-primary;
+}
+
+/* -------------------------------- PullRefresh ------------------------------- */
+.van-pull-refresh__head {
+  color: $c-text-3;
+  font-size: 12px;
+}
+
+.van-pull-refresh__track {
+  transition-timing-function: $ease-out;
+}
+
+/* ---------------------------------- List ---------------------------------- */
+.van-list__loading,
+.van-list__finished-text,
+.van-list__error-text {
+  padding: 16px 0 8px;
+  color: $c-text-3;
+  font-size: 12px;
+}
+
+.van-list__placeholder {
+  height: 0;
+}
+
+/* --------------------------------- Skeleton -------------------------------- */
+.van-skeleton {
+  padding: 0;
+}
+
+.van-skeleton__title,
+.van-skeleton__row {
+  border-radius: 8px;
+  background: #edf3f4;
+}
+
+.van-skeleton__avatar {
+  background: #e9f2f2;
+}
+
+/* -------------------------------- SwipeCell -------------------------------- */
+.van-swipe-cell__right .van-button {
+  height: 100%;
+  border: none;
+  border-radius: 0 18px 18px 0;
+  background: linear-gradient(135deg, #ff8a8a, #ef4444);
+  font-size: 13px;
+  color: #fff;
+}
+
+.van-swipe-cell__left .van-button {
+  height: 100%;
+  border: none;
+  border-radius: 18px 0 0 18px;
+}
+
+/* --------------------------------- Switch ---------------------------------- */
+.van-switch {
+  border: none;
+}
+
+/* --------------------------------- Toast ----------------------------------- */
+.van-toast {
+  max-width: 82%;
+  line-height: 1.5;
+  letter-spacing: 0.2px;
+}
+
+.van-toast--middle {
+  padding: 18px;
+}
+
+/* --------------------------------- Dialog ---------------------------------- */
+.van-dialog {
+  border-radius: 22px !important;
+  overflow: hidden;
+}
+
+.van-dialog__header {
+  padding: 24px 20px 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.van-dialog__message {
+  padding: 10px 24px 22px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: $c-text-2;
+}
+
+.van-dialog__confirm {
+  font-weight: 600;
+}
+
+.van-hairline--top::after,
+.van-hairline--bottom::after,
+.van-hairline--left::after,
+.van-hairline--right::after,
+.van-hairline--top-bottom::after,
+.van-hairline-unset--top-bottom::after {
+  border-color: $c-divider;
+}

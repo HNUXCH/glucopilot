@@ -1,0 +1,97 @@
+// =============================================================
+//  GlucoPilot · 设计 Token
+//  主题：医疗 × 数据科技 / 浅色
+//  说明：SCSS 变量用于编译期计算；CSS 变量用于运行时主题
+// =============================================================
+
+// ---------- 品牌色 ----------
+$gp-primary: #12b5a5;
+$gp-primary-dark: #0e9487;
+$gp-primary-light: #e6f7f5;
+$gp-primary-glow: rgba(18, 181, 165, 0.22);
+
+// ---------- 语义色 ----------
+$gp-warning: #f59e0b;
+$gp-danger: #ef4444;
+$gp-success: #22c55e;
+$gp-info: #3b82f6;
+$gp-violet: #8b5cf6;
+
+// ---------- 中性色 ----------
+$gp-bg: #f5f7fa;
+$gp-card: #ffffff;
+$gp-border: #e8edf2;
+$gp-border-strong: #d8e1ea;
+$gp-text: #1f2d3d;
+$gp-text-secondary: #5e6d82;
+$gp-text-muted: #94a3b8;
+
+// ---------- 形状 ----------
+$gp-radius-card: 14px;
+$gp-radius-panel: 12px;
+$gp-radius-control: 9px;
+$gp-shadow-card: 0 2px 12px rgba(16, 40, 60, 0.06);
+$gp-shadow-hover: 0 10px 28px rgba(16, 40, 60, 0.1);
+$gp-shadow-float: 0 18px 48px rgba(16, 40, 60, 0.16);
+
+// ---------- 字体 ----------
+$gp-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+  'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+$gp-font-mono: 'SFMono-Regular', 'JetBrains Mono', 'Cascadia Code', Consolas, 'Liberation Mono', Menlo,
+  monospace;
+
+// ---------- 动效 ----------
+$gp-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+// ---------- 布局 ----------
+$gp-sidebar-width: 220px;
+$gp-sidebar-collapsed: 64px;
+$gp-header-height: 60px;
+
+:root {
+  // 品牌色
+  --gp-primary: #{$gp-primary};
+  --gp-primary-dark: #{$gp-primary-dark};
+  --gp-primary-light: #{$gp-primary-light};
+  --gp-primary-glow: #{$gp-primary-glow};
+
+  // 语义色
+  --gp-warning: #{$gp-warning};
+  --gp-danger: #{$gp-danger};
+  --gp-success: #{$gp-success};
+  --gp-info: #{$gp-info};
+  --gp-violet: #{$gp-violet};
+
+  // 中性色
+  --gp-bg: #{$gp-bg};
+  --gp-card: #{$gp-card};
+  --gp-border: #{$gp-border};
+  --gp-border-strong: #{$gp-border-strong};
+  --gp-text: #{$gp-text};
+  --gp-text-secondary: #{$gp-text-secondary};
+  --gp-text-muted: #{$gp-text-muted};
+
+  // 形状
+  --gp-radius-card: #{$gp-radius-card};
+  --gp-radius-panel: #{$gp-radius-panel};
+  --gp-radius-control: #{$gp-radius-control};
+  --gp-shadow-card: #{$gp-shadow-card};
+  --gp-shadow-hover: #{$gp-shadow-hover};
+  --gp-shadow-float: #{$gp-shadow-float};
+
+  // 字体
+  --gp-font-sans: #{$gp-font-sans};
+  --gp-font-mono: #{$gp-font-mono};
+
+  // 动效
+  --gp-ease: #{$gp-ease};
+
+  // 布局
+  --gp-sidebar-width: #{$gp-sidebar-width};
+  --gp-sidebar-collapsed: #{$gp-sidebar-collapsed};
+  --gp-header-height: #{$gp-header-height};
+  --gp-content-pad: 20px;
+
+  // 侧边栏深色渐变
+  --gp-sidebar-bg: linear-gradient(180deg, #0f2b33 0%, #0b3a3a 100%);
+}

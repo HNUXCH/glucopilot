@@ -1,0 +1,465 @@
+// =============================================================
+//  Element Plus 主题覆写
+//  目标：去默认感，统一为 GlucoPilot 医疗数据风格
+// =============================================================
+
+:root {
+  --el-color-primary: #12b5a5;
+  --el-color-primary-light-3: #59c9be;
+  --el-color-primary-light-5: #88d8d0;
+  --el-color-primary-light-7: #b8e7e2;
+  --el-color-primary-light-8: #d0efec;
+  --el-color-primary-light-9: #e7f7f5;
+  --el-color-primary-dark-2: #0e9487;
+
+  --el-color-success: #22c55e;
+  --el-color-success-light-3: #64d68e;
+  --el-color-success-light-5: #90e2ae;
+  --el-color-success-light-7: #bcefd0;
+  --el-color-success-light-8: #d3f4e0;
+  --el-color-success-light-9: #e9faef;
+  --el-color-success-dark-2: #1b9e4b;
+
+  --el-color-warning: #f59e0b;
+  --el-color-warning-light-3: #f8bb54;
+  --el-color-warning-light-5: #facf85;
+  --el-color-warning-light-7: #fce2b6;
+  --el-color-warning-light-8: #fdebce;
+  --el-color-warning-light-9: #fef5e6;
+  --el-color-warning-dark-2: #c47e09;
+
+  --el-color-danger: #ef4444;
+  --el-color-danger-light-3: #f37a7a;
+  --el-color-danger-light-5: #f7a2a2;
+  --el-color-danger-light-7: #fbc7c7;
+  --el-color-danger-light-8: #fcdada;
+  --el-color-danger-light-9: #fdecec;
+  --el-color-danger-dark-2: #bf3636;
+
+  --el-color-error: #ef4444;
+  --el-color-info: #3b82f6;
+  --el-color-info-light-3: #76a8f9;
+  --el-color-info-light-5: #9dc0fb;
+  --el-color-info-light-7: #c4d9fd;
+  --el-color-info-light-8: #d8e6fe;
+  --el-color-info-light-9: #ebf3fe;
+  --el-color-info-dark-2: #2f68c5;
+
+  --el-text-color-primary: #1f2d3d;
+  --el-text-color-regular: #5e6d82;
+  --el-text-color-secondary: #94a3b8;
+  --el-text-color-placeholder: #a9b6c5;
+  --el-border-color: #e8edf2;
+  --el-border-color-light: #eef2f6;
+  --el-border-color-lighter: #f2f5f8;
+  --el-fill-color-light: #f5f7fa;
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-overlay: #ffffff;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-border-radius-round: 20px;
+  --el-font-family: var(--gp-font-sans);
+  --el-box-shadow-light: 0 2px 12px rgba(16, 40, 60, 0.06);
+  --el-box-shadow: 0 8px 24px rgba(16, 40, 60, 0.1);
+  --el-mask-color: rgba(15, 43, 51, 0.36);
+}
+
+// ---------- Button ----------
+.el-button {
+  font-weight: 500;
+  border-radius: 8px;
+  transition:
+    background-color 0.2s var(--gp-ease),
+    border-color 0.2s var(--gp-ease),
+    color 0.2s var(--gp-ease),
+    box-shadow 0.2s var(--gp-ease);
+
+  &--primary:not(.is-disabled):not(.is-plain) {
+    --el-button-hover-bg-color: #0e9487;
+    --el-button-hover-border-color: #0e9487;
+    --el-button-active-bg-color: #0b7f74;
+    --el-button-active-border-color: #0b7f74;
+    box-shadow: 0 4px 12px rgba(18, 181, 165, 0.24);
+  }
+
+  &--danger:not(.is-disabled):not(.is-plain) {
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.18);
+  }
+
+  &.is-link,
+  &.is-text {
+    font-weight: 500;
+  }
+}
+
+.el-button + .el-button {
+  margin-left: 8px;
+}
+
+.el-button.is-round {
+  border-radius: 999px;
+}
+
+// ---------- Input / Select ----------
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  border-radius: 9px;
+  background-color: #fff;
+  box-shadow: 0 0 0 1px var(--gp-border) inset;
+  transition: box-shadow 0.2s var(--gp-ease);
+}
+
+.el-input__wrapper:hover,
+.el-select__wrapper:hover,
+.el-textarea__inner:hover {
+  box-shadow: 0 0 0 1px var(--gp-border-strong) inset;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused,
+.el-textarea__inner:focus {
+  box-shadow:
+    0 0 0 1px var(--gp-primary) inset,
+    0 0 0 3px rgba(18, 181, 165, 0.12) !important;
+}
+
+.el-input__inner,
+.el-select__placeholder {
+  font-size: 13.5px;
+}
+
+.el-input-number {
+  width: 100%;
+}
+
+.el-form-item__label {
+  color: var(--gp-text-secondary);
+  font-weight: 500;
+}
+
+.el-form-item__error {
+  font-size: 11.5px;
+  padding-top: 4px;
+}
+
+// ---------- Table ----------
+.el-table {
+  --el-table-border-color: var(--gp-border);
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-row-hover-bg-color: #f4fbf9;
+  --el-table-text-color: var(--gp-text);
+  --el-table-header-text-color: var(--gp-text-secondary);
+  font-size: 13px;
+
+  th.el-table__cell {
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    height: 44px;
+    border-bottom-color: var(--gp-border);
+  }
+
+  td.el-table__cell {
+    padding: 12px 0;
+    border-bottom-color: #eff3f7;
+  }
+
+  .cell {
+    padding: 0 12px;
+    line-height: 1.5;
+  }
+
+  &__inner-wrapper::before {
+    display: none;
+  }
+
+  &__empty-block {
+    min-height: 160px;
+  }
+
+  .el-table__row:last-child td.el-table__cell {
+    border-bottom-color: transparent;
+  }
+}
+
+.el-table--enable-row-transition .el-table__body td.el-table__cell {
+  transition: background-color 0.2s var(--gp-ease);
+}
+
+// ---------- Tag ----------
+.el-tag {
+  --el-tag-border-radius: 6px;
+  font-weight: 500;
+  border: none;
+  padding: 0 8px;
+  height: 24px;
+  line-height: 24px;
+}
+
+.el-tag--large {
+  height: 28px;
+  line-height: 28px;
+}
+
+.el-tag--small {
+  height: 20px;
+  line-height: 20px;
+  font-size: 11px;
+}
+
+// ---------- Tabs ----------
+.el-tabs__header {
+  margin-bottom: 16px;
+}
+
+.el-tabs__nav-wrap::after {
+  height: 1px;
+  background-color: var(--gp-border);
+}
+
+.el-tabs__item {
+  height: 42px;
+  color: var(--gp-text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+
+  &.is-active {
+    color: var(--gp-primary);
+  }
+
+  &:hover {
+    color: var(--gp-primary-dark);
+  }
+}
+
+.el-tabs__active-bar {
+  height: 2px;
+  border-radius: 2px;
+  background-color: var(--gp-primary);
+}
+
+.el-tabs--card > .el-tabs__header .el-tabs__item.is-active {
+  border-bottom-color: #fff;
+}
+
+// ---------- Dialog / Drawer / Overlay ----------
+.el-dialog {
+  border-radius: 16px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(16, 40, 60, 0.18);
+
+  &__header {
+    margin: 0;
+    padding: 20px 24px 0;
+  }
+
+  &__title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--gp-text);
+  }
+
+  &__body {
+    padding: 20px 24px;
+  }
+
+  &__footer {
+    padding: 0 24px 20px;
+  }
+
+  &__headerbtn {
+    top: 16px;
+    right: 16px;
+  }
+}
+
+.el-drawer {
+  border-radius: 16px 0 0 16px;
+
+  &__header {
+    margin-bottom: 0;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--gp-border);
+    color: var(--gp-text);
+  }
+
+  &__body {
+    padding: 20px 24px;
+  }
+}
+
+.el-overlay {
+  backdrop-filter: blur(2px);
+  background-color: rgba(15, 43, 51, 0.36);
+}
+
+// ---------- Pagination ----------
+.el-pagination {
+  --el-pagination-hover-color: var(--gp-primary);
+  --el-pagination-button-bg-color: transparent;
+  font-weight: 500;
+
+  &.is-background {
+    .el-pager li {
+      border-radius: 8px;
+      background: #f4f7fa;
+      color: var(--gp-text-secondary);
+      font-weight: 500;
+
+      &.is-active {
+        background: var(--gp-primary);
+        color: #fff;
+        box-shadow: 0 4px 10px rgba(18, 181, 165, 0.24);
+      }
+    }
+
+    .btn-prev,
+    .btn-next {
+      border-radius: 8px;
+      background: #f4f7fa;
+    }
+  }
+
+  .el-select {
+    width: 100px;
+  }
+}
+
+// ---------- Popper / Dropdown / Tooltip ----------
+.el-popper.is-light {
+  border-radius: 10px;
+  border-color: var(--gp-border);
+  box-shadow: 0 12px 30px rgba(16, 40, 60, 0.12);
+}
+
+.el-popper.is-dark {
+  border-radius: 8px;
+  background: #17323a;
+  font-size: 12px;
+  max-width: 360px;
+  line-height: 1.6;
+}
+
+.el-dropdown-menu {
+  padding: 6px;
+}
+
+.el-dropdown-menu__item {
+  border-radius: 7px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--gp-text-secondary);
+
+  &:not(.is-disabled):hover {
+    background: var(--gp-primary-light);
+    color: var(--gp-primary-dark);
+  }
+
+  &--divided {
+    border-top-color: var(--gp-border);
+    margin-top: 4px;
+  }
+}
+
+.el-select-dropdown__item {
+  border-radius: 7px;
+  margin: 0 6px;
+  padding: 0 12px;
+  font-size: 13px;
+
+  &.is-selected {
+    color: var(--gp-primary);
+    font-weight: 600;
+  }
+}
+
+.el-select-dropdown__wrap {
+  padding: 4px 0;
+}
+
+// ---------- Message / MessageBox ----------
+.el-message {
+  border-radius: 10px;
+  border: 1px solid var(--gp-border);
+  box-shadow: 0 12px 32px rgba(16, 40, 60, 0.12);
+}
+
+.el-message-box {
+  border-radius: 16px;
+  padding: 24px;
+  border: none;
+  box-shadow: 0 24px 64px rgba(16, 40, 60, 0.2);
+
+  &__header {
+    padding: 0;
+    margin-bottom: 8px;
+  }
+
+  &__title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--gp-text);
+  }
+
+  &__content {
+    padding: 0;
+    color: var(--gp-text-secondary);
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+
+  &__btns {
+    padding-top: 20px;
+  }
+}
+
+// ---------- Misc ----------
+.el-switch.is-checked .el-switch__core {
+  background-color: var(--gp-primary);
+  border-color: var(--gp-primary);
+}
+
+.el-progress-bar__outer {
+  background-color: #eef2f6;
+}
+
+.el-progress-bar__inner {
+  transition: width 0.5s var(--gp-ease);
+}
+
+.el-empty__description p {
+  color: var(--gp-text-muted);
+}
+
+.el-skeleton__item {
+  background: linear-gradient(90deg, #f2f5f8 25%, #f8fafc 37%, #f2f5f8 63%);
+  background-size: 400% 100%;
+}
+
+.el-breadcrumb {
+  font-size: 13px;
+}
+
+.el-breadcrumb__inner,
+.el-breadcrumb__inner a {
+  color: var(--gp-text-muted);
+  font-weight: 400;
+}
+
+.el-breadcrumb__item:last-child .el-breadcrumb__inner {
+  color: var(--gp-text);
+  font-weight: 500;
+}
+
+.el-scrollbar__thumb {
+  background-color: rgba(94, 109, 130, 0.28);
+}
+
+.el-loading-mask {
+  background-color: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(2px);
+}

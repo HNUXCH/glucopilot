@@ -1,0 +1,405 @@
+@use './tokens' as *;
+@use './vant-override';
+
+/* ============================== 设计 Token → CSS 变量 ============================== */
+:root {
+  --gp-primary: #{$c-primary};
+  --gp-primary-deep: #{$c-primary-deep};
+  --gp-primary-light: #{$c-primary-light};
+  --gp-primary-soft: #{$c-primary-soft};
+  --gp-gradient: #{$grad-primary};
+
+  --gp-low: #{$c-low};
+  --gp-low-soft: #{$c-low-soft};
+  --gp-in-range: #{$c-in-range};
+  --gp-in-range-soft: #{$c-in-range-soft};
+  --gp-high: #{$c-high};
+  --gp-high-soft: #{$c-high-soft};
+  --gp-very-high: #{$c-very-high};
+  --gp-very-high-soft: #{$c-very-high-soft};
+
+  --gp-bg: #{$c-bg};
+  --gp-card: #{$c-card};
+  --gp-text: #{$c-text};
+  --gp-text-2: #{$c-text-2};
+  --gp-text-3: #{$c-text-3};
+  --gp-border: #{$c-border};
+  --gp-divider: #{$c-divider};
+
+  --gp-radius-card: #{$radius-card};
+  --gp-radius-button: #{$radius-button};
+  --gp-radius-input: #{$radius-input};
+
+  --gp-shadow: #{$shadow-card};
+  --gp-shadow-lg: #{$shadow-card-lg};
+  --gp-shadow-primary: #{$shadow-primary};
+
+  --gp-tabbar-height: 58px;
+  --gp-header-height: 56px;
+}
+
+/* ================================== 基础重置 ================================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: $c-text;
+  background-color: #e9eef1;
+  background-image:
+    radial-gradient(circle at 14% 8%, rgba(18, 181, 165, 0.1), transparent 34%),
+    radial-gradient(circle at 88% 82%, rgba(59, 130, 246, 0.07), transparent 38%),
+    linear-gradient(180deg, #edf2f4 0%, #e7edf0 100%);
+  background-attachment: fixed;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-size: $font-body;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  overflow-x: clip;
+  background: $c-bg;
+  box-shadow: 0 0 60px rgba(12, 74, 74, 0.12);
+}
+
+@media (max-width: 480px) {
+  #app {
+    box-shadow: none;
+  }
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input,
+textarea {
+  font-family: inherit;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+::selection {
+  color: #fff;
+  background: $c-primary;
+}
+
+/* ================================== 页面骨架 ================================== */
+.page {
+  min-height: 100vh;
+  padding-bottom: calc(var(--gp-tabbar-height) + 22px + env(safe-area-inset-bottom, 0px));
+  background: $c-bg;
+  animation: gp-page-in 0.4s $ease-out both;
+}
+
+.page--no-tab {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.page-body {
+  padding: 0 16px;
+}
+
+.page--no-top {
+  padding-top: 0;
+}
+
+/* ================================== 通用卡片 ================================== */
+.gp-card {
+  background: $c-card;
+  border-radius: $radius-card;
+  box-shadow: $shadow-card;
+}
+
+.gp-card--flat {
+  box-shadow: none;
+  border: 1px solid $c-border;
+}
+
+.section {
+  margin-top: 20px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: $c-text;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.section-sub {
+  color: $c-text-3;
+  font-size: $font-caption;
+  font-weight: 400;
+}
+
+.section-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: $c-text-2;
+  font-size: $font-caption;
+  transition: color 0.16s $ease-out;
+  &:active {
+    color: $c-primary;
+  }
+}
+
+/* ================================== 文字工具 ================================== */
+.muted {
+  color: $c-text-2;
+}
+
+.caption {
+  color: $c-text-3;
+  font-size: $font-caption;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+.text-gradient {
+  @include gradient-text;
+}
+
+.text-primary {
+  color: $c-primary;
+}
+
+.text-low {
+  color: $c-low;
+}
+
+.text-in-range {
+  color: $c-in-range;
+}
+
+.text-high {
+  color: $c-high;
+}
+
+.text-very-high {
+  color: $c-very-high;
+}
+
+/* ================================== 头像 ================================== */
+.gp-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  color: #fff;
+  background: $grad-primary;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  user-select: none;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &--ring {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55);
+  }
+}
+
+/* ================================== 视觉修饰 ================================== */
+.gp-shimmer {
+  background: linear-gradient(100deg, #edf3f4 20%, #f8fbfb 38%, #edf3f4 56%);
+  background-size: 200% 100%;
+  animation: gp-shimmer 1.5s linear infinite;
+}
+
+.gp-glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.gp-divider {
+  height: 1px;
+  background: $c-divider;
+}
+
+.hide-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.tap {
+  @include tap-scale;
+}
+
+.pressable {
+  transition: transform 0.18s $ease-out;
+  &:active {
+    transform: scale(0.985);
+  }
+}
+
+/* ================================== 动画 ================================== */
+@keyframes gp-page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes gp-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes gp-pop {
+  0% {
+    transform: scale(0.9);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes gp-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes gp-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(0.86);
+  }
+}
+
+@keyframes gp-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(34, 197, 94, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+  }
+}
+
+@keyframes gp-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes gp-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes gp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.anim-up {
+  animation: gp-fade-up 0.5s $ease-out both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}

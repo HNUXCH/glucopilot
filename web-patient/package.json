@@ -1,0 +1,32 @@
+{
+  "name": "glucopilot-web-patient",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "GlucoPilot 糖航 — 面向糖尿病患者的移动端 H5 健康管理应用",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit -p tsconfig.json && node scripts/build.mjs",
+    "preview": "vite preview --port 5174",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "dayjs": "^1.11.13",
+    "echarts": "^5.5.1",
+    "pinia": "^2.3.0",
+    "vant": "^4.9.15",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/compiler-sfc": "^3.5.47",
+    "sass": "^1.83.0",
+    "terser": "^5.51.4",
+    "typescript": "~5.6.3",
+    "vite": "^5.4.11",
+    "vue-tsc": "^2.1.10"
+  }
+}
