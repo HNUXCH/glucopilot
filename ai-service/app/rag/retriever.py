@@ -45,6 +45,43 @@ _INTENT_CATEGORY_HINTS: dict[str, tuple[str, ...]] = {
 }
 #: 分类命中的加分（归一化前，与 RRF 分数同量纲）
 _CATEGORY_BOOST = 0.25
+
+#: 口语 → 知识库用词的同义词扩展。
+#:
+#: 知识库是按书面语写的，用户却常说"降糖针""磨了个泡"。BM25 是字面匹配，
+#: 这种词面差异会直接导致召回失败（评测集里 q47/q61/q66 就是这么挂的）。
+#: 这里只做加法：命中左词时把右词追加到检索查询上，不改变原始 query。
+_COLLOQUIAL_SYNONYMS: tuple[tuple[str, str], ...] = (
+    ("降糖针", "胰岛素 注射"),
+    ("打针", "注射"),
+    ("硬块", "硬结 轮换"),
+    ("吃完饭", "餐后"),
+    ("刚吃完", "餐后"),
+    ("躺下", "餐后 活动"),
+    ("磨了个泡", "水泡 伤口"),
+    ("磨破", "伤口"),
+    ("泡", "水泡 伤口"),
+    ("脚底", "足部 脚"),
+    ("脚", "足部"),
+    ("甜食", "糖 水果"),
+    ("眼睛", "眼底"),
+    ("尿多", "多尿 口渴"),
+    ("手抖", "低血糖 冷汗"),
+    ("心慌", "低血糖 心悸"),
+    ("没劲儿", "乏力"),
+)
+
+
+def expand_query(query: str) -> str:
+    """把口语词扩展成知识库用词，用于检索召回（不改动展示给用户的原文）。"""
+    extra: list[str] = []
+    for colloquial, formal in _COLLOQUIAL_SYNONYMS:
+        if colloquial in query and formal not in query:
+            extra.append(formal)
+    if not extra:
+        return query
+    return query + " " + " ".join(extra)
+
 #: 查询词 IDF 覆盖率加分：让包含"冰箱""出冷汗"等罕见词的块排到前面
 _COVERAGE_BOOST = 0.28
 
@@ -240,10 +277,13 @@ class Retriever:
         if not query or self._index.size == 0:
             return []
 
+        # 口语扩展：只作用于检索，不改变对外展示的 query
+        retrieval_query = expand_query(query)
+
         candidate = candidate_k or max(top_k * 6, 20)
-        query_vector = self._embed_query(query)
+        query_vector = self._embed_query(retrieval_query)
         hits = self._index.search(
-            query,
+            retrieval_query,
             query_vector=query_vector,
             top_k=len(self._chunks) if dedupe_by_doc else top_k,
             candidate_k=candidate,
