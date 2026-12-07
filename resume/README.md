@@ -2,6 +2,10 @@
 
 > 面向 **2027 秋招**。主投 AI 应用开发 / 大模型应用，次投 Java 后端 / 全栈。
 > 所有数据均来自本仓库实测，可现场复现。
+>
+> **代码仓库**：<https://github.com/HNUXCH/glucopilot>
+> **CI 状态**：[![CI](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml)
+> （后端 21 个测试 + Python 50 个测试 + 两个前端 typecheck/build，每次 push 自动运行）
 
 ---
 
