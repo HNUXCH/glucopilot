@@ -122,8 +122,39 @@ SSE 客户端（浏览器 `fetch`）要根据 **HTTP 状态码**决定是否进�
 
 ## 4. 数据库层
 
-- **索引意识**：`glucose_reading(patient_id, measured_at)`、`ai_message(conversation_id, sequence_no)`、
-  `post(status, hot_score)`、`device(sn)` 唯一
+### 4.1 索引设计
+
+建表脚本（`db/schema.sql`）只负责表结构与唯一约束；二级索引单独放在
+`db/mysql-indexes.sql`，按真实查询路径逐条对应：
+
+| 表 | 索引 | 支撑的查询 |
+|---|---|---|
+| `glucose_reading` | `(patient_id, deleted, measured_at)` | 患者某时间段的记录 / 统计 / 趋势 |
+| `glucose_reading` | `(deleted, measured_at)` | 运营看板的全平台聚合（按天、按小时） |
+| `ai_message` | `(conversation_id, sequence_no)` | 会话回放，且 `ORDER BY sequence_no` 可走索引，无需 filesort |
+| `ai_message` | `(role, created_at)` | 运营统计：意图分布、provider 分布、日活提问数 |
+| `ai_conversation` | `(patient_id, deleted, last_message_at)` | 患者会话列表，按最近活跃倒序 |
+| `post` | `(status, deleted, created_at)` | 社区信息流 + 运营审核列表，两者共用 |
+| `post` | `(status, deleted, hot_score)` | 热门排序 |
+| `points_record` | `(biz_id)` | 幂等校验：同一业务事件不重复加分 |
+| `exchange_order` | `UNIQUE (order_no)` | 单号唯一（原 schema 漏了唯一约束） |
+| `health_alert` | `(patient_id, created_at)` / `(status, created_at)` | 患者预警列表 / 运营待处理 |
+| `audit_log` | `(created_at)` / `(actor_id, created_at)` | 审计翻页 / 按操作人追溯 |
+
+三条设计原则：
+
+1. **把排序列放进索引尾部**，让 `ORDER BY ... DESC` 直接走索引顺序，避免 `Using filesort`。
+   这就是 `(conversation_id, sequence_no)`、`(status, deleted, created_at)` 的由来。
+2. **软删除列参与复合索引**。所有查询都带 `deleted = 0`，把它放在等值列那一侧而不是尾部，
+   才能继续利用后面的范围列。
+3. **平台级聚合单独建索引**。患者维度查询都有 `patient_id` 前缀，但看板的 `WHERE deleted=0
+   AND measured_at >= ?` 用不上它，必须再有一条以 `deleted` 开头的索引，否则就是全表扫。
+
+> H2 演示库只有约 4700 行，索引收益测不出来，所以这组索引只在 MySQL 上执行：
+> `mysql -u root -p glucopilot < server/src/main/resources/db/mysql-indexes.sql`
+
+### 4.2 其他约定
+
 - **避免 N+1**：社区列表一次性 `IN` 查作者 + 一次性 `IN` 查当前用户点赞集合
 - **批量写**：演示数据初始化用多值 `INSERT`（4700 条从 4700 次往返降到 24 次）
 - **原子操作优先**：

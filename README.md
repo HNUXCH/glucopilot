@@ -373,7 +373,7 @@ suger-health/
 | [docs/architecture.md](docs/architecture.md) | 分层架构、领域划分、数据模型、关键决策 ADR |
 | [docs/ai-conversation.md](docs/ai-conversation.md) | **AI 对话管理深度解析**（上下文压缩、幂等、审计、降级） |
 | [docs/performance.md](docs/performance.md) | **高并发设计与压测报告**（含踩坑复盘） |
-| [docs/deployment.md](docs/deployment.md) | Docker Compose / MySQL / Redis 生产部署 |
+| [docs/deployment.md](docs/deployment.md) | 本地一键启动、单机部署（systemd + Nginx）、可观测性 |
 | [resume/README.md](resume/README.md) | **简历项目描述 + 面试问答手册** |
 
 ---
@@ -382,7 +382,7 @@ suger-health/
 
 - 演示数据为算法合成（`GlucoseSeriesGenerator`），符合临床趋势但非真实患者数据
 - 微信小程序登录简化为 openId 直登，生产需接入 `code2session`
-- H2 为文件锁数据库，请通过 `POST /actuator/shutdown` 优雅停机，直接 kill 可能导致下次启动只读
+- H2 为文件锁数据库，直接强杀进程可能导致下次启动只读；用 `start-all.ps1 -ResetDb` 重建即可
 - 知识库为公开科普整理，**不构成医疗建议**，所有回答均附免责声明
 
 ---
