@@ -1,0 +1,102 @@
+version: "3.9"
+
+# GlucoPilot 生产部署编排
+# 用法：
+#   cd deploy && cp .env.example .env && docker compose up -d --build
+#   浏览器访问 http://localhost  (患者端) 与 http://localhost/admin/  (运营端)
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: gp-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: glucopilot
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+      - --max-connections=500
+    volumes:
+      - mysql-data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: gp-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  ai-service:
+    build:
+      context: ../ai-service
+      dockerfile: ../deploy/Dockerfile.ai
+    container_name: gp-ai
+    restart: unless-stopped
+    environment:
+      JAVA_BASE_URL: http://server:8080
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-glucopilot-internal-2025}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+
+  server:
+    build:
+      context: ../server
+      dockerfile: ../deploy/Dockerfile.server
+    container_name: gp-server
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DB: glucopilot
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      AI_SERVICE_URL: http://ai-service:8000
+      APP_INTERNAL_TOKEN: ${INTERNAL_TOKEN:-glucopilot-internal-2025}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-please-change-this-in-production-32bytes}
+      TZ: Asia/Shanghai
+    ports:
+      - "8080:8080"
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    container_name: gp-web
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+
+volumes:
+  mysql-data:
+  redis-data:
