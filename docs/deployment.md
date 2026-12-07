@@ -49,6 +49,11 @@ cd web-patient && pnpm install && pnpm dev     # http://localhost:5174
 
 ## 2. 生产部署（Docker Compose）
 
+> ⚠️ **状态说明**：本节的编排文件（`deploy/`）是参考实现，**尚未在真实服务器上跑通**，
+> 开发机上也没有 Docker 环境验证过构建。它展示了完整的容器化思路（多阶段构建、
+> healthcheck、Nginx 反代、环境变量注入），但如果你要真机部署，请按下面的资源评估
+> 先做一次改造，并预留 1~2 小时排错。
+
 ```bash
 cd deploy
 cp .env.example .env      # 修改密码与密钥
@@ -78,6 +83,30 @@ docker compose up -d --build
                                 └──────────┘
 ```
 
+### 资源评估（重要）
+
+五个容器同时跑，内存是硬约束。典型占用：
+
+| 组件 | 典型 RSS | 说明 |
+|---|---|---|
+| `mysql:8.0` | 400–500 MB | 默认 buffer pool 128MB |
+| `redis:7` | 20–40 MB | |
+| `server`（JVM） | 450–650 MB | 默认堆 = 物理内存 1/4 |
+| `ai-service` | 200–300 MB | sklearn + jieba + 检索索引常驻 |
+| `web`（nginx） | 10 MB | |
+| dockerd + 系统 | 230–370 MB | |
+| **合计** | **1.3–1.9 GB** | |
+
+因此：
+
+- **2 GB 内存的机器**：必须加 2GB swap，并给每个服务设置 `mem_limit`
+  （`mysql 512m / redis 128m / server 700m / ai 400m / web 64m`），
+  JVM 加 `-Xmx384m -XX:MaxMetaspaceSize=128m`，MySQL 加 `--innodb-buffer-pool-size=96M`。
+- **不要在低配服务器上构建镜像**：`Dockerfile.server` 里跑 Maven、`Dockerfile.ai` 里装
+  numpy/scikit-learn，构建期峰值都超过 2 GB。正确做法是本地（或 CI）构建后推镜像仓库，
+  服务器只 `docker compose pull`。
+- **带宽**：3 Mbps 下首屏体验取决于前端产物是否 gzip。< 1 Mbps 建议直接上 CDN。
+
 ### 关键配置
 
 | 环境变量 | 说明 | 生产建议 |
@@ -87,6 +116,9 @@ docker compose up -d --build
 | `INTERNAL_TOKEN` | Java ↔ Python 内部调用凭证 | 必须更换 |
 | `LLM_PROVIDER` | `mock` / `deepseek` / `openai_compat` | 按需 |
 | `DEEPSEEK_API_KEY` | 真实模型 Key | 用密钥管理服务注入 |
+
+> 另外：compose 里 `mysql` / `redis` 的 `ports` 是给本地调试用的，真机部署时请删掉这两行，
+> 只保留 `web` 的 `80`，否则数据库会直接暴露在公网。
 
 ### 切换到 MySQL profile
 
