@@ -39,7 +39,11 @@ DEFAULT_GOLDEN_PATH = Path(__file__).with_name("golden_set.jsonl")
 
 @dataclass(slots=True)
 class GoldenCase:
-    """一条评测用例。"""
+    """一条评测用例。
+
+    ``difficulty`` 用于分层统计：easy 是知识库里的原词直问，medium 是同义改写，
+    hard 是口语化 / 多跳 / 易混淆的表达。整体分数会掩盖分层差异，必须分开看。
+    """
 
     id: str
     query: str
@@ -48,6 +52,7 @@ class GoldenCase:
     should_refuse: bool = False
     expected_tool: str | None = None
     intent: str | None = None
+    difficulty: str = "medium"
 
 
 class EvalJavaStub:
@@ -168,6 +173,7 @@ class EvalRunner:
                     should_refuse=bool(payload.get("should_refuse", False)),
                     expected_tool=payload.get("expected_tool") or None,
                     intent=payload.get("intent"),
+                    difficulty=str(payload.get("difficulty") or "medium"),
                 )
             except (KeyError, TypeError, ValueError) as exc:
                 logger.warning("跳过第 %d 行非法评测用例: %s", line_number, exc)
@@ -192,19 +198,26 @@ class EvalRunner:
             results.append(await self._run_case(case, top_k=request.top_k))
 
         duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        # 召回类指标只在「有标注期望文档」的用例上计算。
+        # 拒答题与工具题没有召回标注，把它们算进分母会把 Recall 稀释成 1.0。
+        pairs = list(zip(cases, results))
+        with_gt = [(case, item) for case, item in pairs if case.expected_docs]
+        with_tool = [(case, item) for case, item in pairs if case.expected_tool]
         response = EvalRunResponse(
             name=request.name,
             total=len(results),
             passed=sum(1 for item in results if item.passed),
-            recall_at_k=round(_mean([item.recall_at_k for item in results]), 4),
+            recall_at_k=round(_mean([item.recall_at_k for _, item in with_gt]), 4),
+            mrr=round(_mean([item.mrr for _, item in with_gt]), 4),
             faithfulness=round(_mean([item.faithfulness for item in results]), 4),
             refusal_acc=round(_mean([1.0 if item.refusal_ok else 0.0 for item in results]), 4),
             tool_accuracy=round(
-                _mean([1.0 if item.tool_ok else 0.0 for item in results if item.expected_tool]),
+                _mean([1.0 if item.tool_ok else 0.0 for _, item in with_tool]),
                 4,
             ),
             duration_ms=duration_ms,
             top_k=request.top_k,
+            by_difficulty=_by_difficulty(pairs),
             cases=results if request.include_cases else [],
         )
         logger.info(
@@ -259,6 +272,13 @@ class EvalRunner:
             if case.expected_docs
             else 1.0
         )
+        # MRR：只看第一条命中文档的排名。K=5 且只有 46 个块时，
+        # Recall@5 很容易满分，MRR 才能区分"排第 1"和"排第 5"。
+        mrr = 0.0
+        for rank, doc_id in enumerate(retrieved_docs, start=1):
+            if doc_id in case.expected_docs:
+                mrr = 1.0 / rank
+                break
         faithfulness = (
             _keyword_coverage(case.must_include, answer) if case.must_include else 1.0
         )
@@ -280,8 +300,10 @@ class EvalRunner:
             query=case.query,
             intent=actual_intent,
             expected_intent=case.intent,
+            difficulty=case.difficulty,
             passed=passed,
             recall_at_k=round(recall, 4),
+            mrr=round(mrr, 4),
             faithfulness=round(faithfulness, 4),
             refusal_ok=refusal_ok,
             tool_ok=tool_ok,
@@ -326,6 +348,26 @@ def _failure_reason(
     if error_message:
         reasons.append(f"服务返回错误: {error_message}")
     return "；".join(reasons) if reasons else None
+
+
+def _by_difficulty(
+    pairs: list[tuple[GoldenCase, EvalCaseResult]],
+) -> dict[str, dict[str, float]]:
+    """按难度分层统计。整体均值会把简单题的高分和难题的低分糊在一起。"""
+    summary: dict[str, dict[str, float]] = {}
+    for level in ("easy", "medium", "hard"):
+        items = [(case, item) for case, item in pairs if case.difficulty == level]
+        if not items:
+            continue
+        gt = [(case, item) for case, item in items if case.expected_docs]
+        summary[level] = {
+            "total": len(items),
+            "passed": sum(1 for _, item in items if item.passed),
+            "pass_rate": round(sum(1 for _, item in items if item.passed) / len(items), 4),
+            "recall": round(_mean([item.recall_at_k for _, item in gt]), 4) if gt else 0.0,
+            "mrr": round(_mean([item.mrr for _, item in gt]), 4) if gt else 0.0,
+        }
+    return summary
 
 
 def _mean(values: list[float]) -> float:

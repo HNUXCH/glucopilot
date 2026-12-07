@@ -238,8 +238,10 @@ class EvalCaseResult(ApiModel):
     query: str
     intent: str
     expected_intent: str | None = None
+    difficulty: str = "medium"
     passed: bool
     recall_at_k: float = Field(ge=0.0, le=1.0)
+    mrr: float = Field(default=0.0, ge=0.0, le=1.0)
     faithfulness: float = Field(ge=0.0, le=1.0)
     refusal_ok: bool
     tool_ok: bool
@@ -257,11 +259,13 @@ class EvalRunResponse(ApiModel):
     total: int
     passed: int
     recall_at_k: float
+    mrr: float = 0.0
     faithfulness: float
     refusal_acc: float
     tool_accuracy: float
     duration_ms: float
     top_k: int = 5
+    by_difficulty: dict[str, dict[str, float]] = Field(default_factory=dict)
     cases: list[EvalCaseResult] = Field(default_factory=list)
 
 
