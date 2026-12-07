@@ -101,6 +101,7 @@ export interface EvalRunResult {
   total: number
   passed: number
   recallAtK: number
+  mrr?: number
   faithfulness: number
   refusalAcc: number
 }

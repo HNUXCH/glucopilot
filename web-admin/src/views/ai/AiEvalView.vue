@@ -196,7 +196,7 @@
               <div class="eval-metric__bar">
                 <span :style="{ width: percentWidth(lastRun.recallAtK) }" />
               </div>
-              <small>Top-K 召回率</small>
+              <small>Top-K 召回率 · MRR {{ formatPercent(lastRun.mrr) }}</small>
             </div>
             <div class="eval-metric is-info">
               <div class="eval-metric__top">
