@@ -99,11 +99,13 @@ WantedBy=multi-user.target
 ```bash
 cd ai-service
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 4
 ```
 
-> 单进程是 CPU 密集型瓶颈（见 [performance.md](performance.md) §7），生产建议 `--workers` ≥ 2。
-> 多 worker 时知识库索引会在每个进程各建一份（当前 46 个 chunk，内存占用可忽略）。
+> **必须开多 worker**。单进程吞吐上限约 100 QPS（CPU 密集，GIL 限制），64 并发下 P95
+> 首包 673 ms；4 进程实测 292 QPS、P95 308 ms。每进程各持一份知识库索引与预测模型，
+> 约 200 MB 内存 —— 2 GiB 内存的机器开 2 个 worker 即可。详见
+> [performance.md](performance.md) §8。
 
 `ai-service/.env` 里配置 `LLM_PROVIDER` 与 `DEEPSEEK_API_KEY`（或 `LLM_API_KEY`）。
 `INTERNAL_TOKEN` 必须与后端 `APP_INTERNAL_TOKEN` 一致，否则 Java ↔ Python 调用会被拒。

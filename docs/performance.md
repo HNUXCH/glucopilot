@@ -290,12 +290,61 @@ org.springframework.security.access.AccessDeniedException: Access Denied
 
 | 方向 | 说明 |
 |---|---|
-| **Python 多 worker** | `uvicorn --workers 4` + 进程内索引共享（或用独立检索服务），把串行瓶颈摊开 |
 | **Redis 分布式限流** | 当前 `StreamGuard` 是单机信号量；多实例部署需换 Redisson `RSemaphore` / Redis + Lua 滑动窗口 |
 | **语义缓存** | 相似问题命中缓存，预计可省 20%~30% 模型调用 |
 | **响应压缩** | SSE 不适合 gzip（会破坏流式），但可以缩短 delta 粒度 |
 | **全链路追踪** | 已透传 `X-Trace-Id`，接入 SkyWalking 即可看 Java→Python→Java 的完整链路 |
 | **模型侧流控** | 按 provider 维度做并发配额，避免单一模型打满影响全站 |
+| **共享检索索引** | 多 worker 各持一份索引，46 chunk 尚可忽略；库变大后可抽成独立检索服务 |
+
+---
+
+## 8. AI 服务的吞吐上限与多进程扩展
+
+### 8.1 先定位瓶颈在哪一层
+
+压测时容易把 Java 层的问题误判成 Python 层的。用两个数字就能区分：
+
+| 观测 | 数值 | 结论 |
+|---|---|---|
+| 单请求处理耗时（进程内直调 `/v1/chat/stream`） | **19.3 ms** | 服务本身不慢 |
+| 单进程 QPS 上限（16 并发） | 102 | 与 19.3 ms 对得上：`1000/19.3 ≈ 52` × 异步并发因子 |
+| 单进程 QPS（64 并发） | **97.9**（几乎不涨） | 并发翻 4 倍，吞吐纹丝不动 → **CPU 打满** |
+| 64 并发下 TTFT p95 | 673 ms（16 并发时 198 ms） | 请求在队列里排队，延迟线性放大 |
+
+**判据**：如果 QPS 随并发上升而饱和，同时延迟随并发线性上升，就是 CPU 密集；
+如果 QPS 也不涨、延迟也不涨，那才是上游限流。
+
+实测确认瓶颈在 Python 进程本身：单进程约 100 QPS，`retriever.search` 仅 0.82 ms，
+mock provider 生成 0.01 ms，剩下的 19 ms 花在 prompt 拼装、安全校验、引用组装与
+SSE 序列化上 —— 全是纯 CPU，受 GIL 限制无法靠线程摊开。
+
+### 8.2 用多进程摊开
+
+`uvicorn --workers N` 起 N 个独立进程，每个进程各自持有一份知识库索引与预测模型
+（当前 46 个 chunk + 一个 GBDT 模型，约 200 MB/进程）。
+
+压测结果（同一台机器，mock provider，绕开 Java 层直压 Python）：
+
+| 进程数 | 并发 | QPS | TTFT p50 | TTFT p95 |
+|---|---|---|---|---|
+| 1 | 16 | 102 | 152 ms | 198 ms |
+| 1 | 64 | 98 | 651 ms | 673 ms |
+| **4** | 16 | **253** | 56 ms | **123 ms** |
+| **4** | 64 | **292** | 208 ms | **308 ms** |
+
+- 吞吐 **2.6~3.0×**（4 进程未线性到 4×：压测客户端与服务在同一台机器上抢 CPU）
+- 64 并发下的 P95 首包延迟 **673 → 308 ms（-54%）**
+
+启动方式已内置到 `scripts/start-all.ps1`：
+
+```powershell
+scripts/start-all.ps1              # 默认 2 个 worker
+scripts/start-all.ps1 -AiWorkers 4 # 内存充足时开 4 个
+```
+
+> 有状态的东西都放在 Java 侧（会话、消息、限流），Python 侧只有启动时构建的只读索引，
+> 所以多进程之间不需要共享状态 —— 这是能直接加 worker 的前提。
 
 ---
 
