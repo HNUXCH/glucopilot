@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     GlucoPilot 糖航 · 一键启动
 
@@ -232,6 +232,18 @@ if ($SkipAi) {
         $env:PYTHONIOENCODING = "utf-8"
         $log = Join-Path $LogDir "ai.log"
         $workers = [Math]::Max(1, $AiWorkers)
+
+        # uvicorn 的多 worker 依赖 multiprocessing 管道；受限环境（子进程被禁止建命名管道）
+        # 下会直接启动失败。先探测一次，不可用就回退单进程，避免整条一键启动被拖垮。
+        # 走 cmd 执行是为了只拿退出码，不让 Python 的 traceback 触发 PowerShell 的错误处理。
+        if ($workers -gt 1) {
+            $probeOut = & cmd /c "`"$python`" -c `"import multiprocessing as m; m.Pipe(); print('ok')`" 2>nul"
+            if ($LASTEXITCODE -ne 0 -or "$probeOut" -notmatch "ok") {
+                Write-Host "    当前环境不支持多进程，回退为单进程" -ForegroundColor DarkYellow
+                $workers = 1
+            }
+        }
+
         if ($workers -gt 1) {
             Write-Host "    正在启动（$workers 个 worker，首次会训练血糖预测模型，约 10~20 秒）……" -NoNewline
         } else {
