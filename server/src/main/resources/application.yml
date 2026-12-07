@@ -74,13 +74,13 @@ logging:
 # ============================ 业务自定义配置 ============================
 app:
   jwt:
-    # 生产环境务必通过环境变量 APP_JWT_SECRET 覆盖
-    secret: ${APP_JWT_SECRET:Z2x1Y29waWxvdC1zdWdhci1oZWFsdGgtc2VjcmV0LWtleS0yMDI1LXJlc2VhcmNo}
+    # 本地演示用的开发密钥；mysql/prod profile 会强制要求 APP_JWT_SECRET 环境变量
+    secret: ${APP_JWT_SECRET:dev-only-jwt-secret-change-me-32bytes-min}
     patient-ttl-seconds: 604800
     admin-ttl-seconds: 28800
   internal:
-    # Java <-> Python AI 服务之间的内部调用凭证
-    token: ${APP_INTERNAL_TOKEN:glucopilot-internal-2025}
+    # Java <-> Python AI 服务之间的内部调用凭证（入站校验与出站请求共用这一个键）
+    token: ${APP_INTERNAL_TOKEN:dev-only-internal-token-change-me}
   ai:
     base-url: ${AI_SERVICE_URL:http://127.0.0.1:8000}
     connect-timeout-ms: 3000

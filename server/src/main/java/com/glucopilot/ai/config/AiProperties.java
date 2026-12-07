@@ -16,7 +16,6 @@ public class AiProperties {
     /** Python AI 服务地址 */
     private String baseUrl = "http://127.0.0.1:8000";
 
-    private String internalToken = "glucopilot-internal-2025";
 
     /** 首字节超时：超过则判定 AI 服务不可用并降级 */
     private Duration connectTimeout = Duration.ofSeconds(3);

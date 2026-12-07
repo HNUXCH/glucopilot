@@ -41,3 +41,14 @@ logging:
     org.springframework.jdbc.datasource.init: WARN
   file:
     name: ./logs/glucopilot-server.log
+
+# ============================================================
+# 生产密钥不提供默认值：少了就直接启动失败，避免用示例密钥上线
+#     export APP_JWT_SECRET="$(openssl rand -base64 48)"
+#     export APP_INTERNAL_TOKEN="$(openssl rand -hex 24)"   # 需与 ai-service 的 INTERNAL_TOKEN 一致
+# ============================================================
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET}
+  internal:
+    token: ${APP_INTERNAL_TOKEN}

@@ -88,7 +88,7 @@ class Settings(BaseSettings):
 
     # ---------------- Java 业务中台 ----------------
     java_base_url: str = "http://127.0.0.1:8080"
-    internal_token: str = "change-me-in-production"
+    internal_token: str = "dev-only-internal-token-change-me"
     java_timeout_seconds: float = Field(default=3.0, gt=0.5, le=30.0)
 
     # ---------------- 血糖预测 ----------------

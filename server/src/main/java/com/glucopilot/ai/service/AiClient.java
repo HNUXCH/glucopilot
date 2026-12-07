@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -54,11 +55,21 @@ public class AiClient {
     private final AiProperties properties;
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
+    /**
+     * 出站内部令牌，必须与 Python 侧 INTERNAL_TOKEN、以及本站
+     * {@link com.glucopilot.common.web.InternalTokenInterceptor} 校验的值完全一致。
+     * 统一读 {@code app.internal.token} 这一个键，避免两处各自取值导致改配置后调用被拒。
+     */
+    private final String internalToken;
 
-    public AiClient(AiProperties properties, HttpClient aiHttpClient, ObjectMapper objectMapper) {
+    public AiClient(AiProperties properties,
+                    HttpClient aiHttpClient,
+                    ObjectMapper objectMapper,
+                    @Value("${app.internal.token}") String internalToken) {
         this.properties = properties;
         this.httpClient = aiHttpClient;
         this.objectMapper = objectMapper;
+        this.internalToken = internalToken;
     }
 
     /**
@@ -79,7 +90,7 @@ public class AiClient {
                 .timeout(properties.getStreamTimeout())
                 .header("Content-Type", "application/json; charset=utf-8")
                 .header("Accept", "text/event-stream")
-                .header("X-Internal-Token", properties.getInternalToken())
+                .header("X-Internal-Token", internalToken)
                 .header(TraceIds.MDC_KEY, TraceIds.current())
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
@@ -170,7 +181,7 @@ public class AiClient {
                     .uri(URI.create(properties.getBaseUrl() + path))
                     .timeout(properties.getReadTimeout())
                     .header("Content-Type", "application/json; charset=utf-8")
-                    .header("X-Internal-Token", properties.getInternalToken())
+                    .header("X-Internal-Token", internalToken)
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -191,7 +202,7 @@ public class AiClient {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(properties.getBaseUrl() + path))
                     .timeout(Duration.ofSeconds(10))
-                    .header("X-Internal-Token", properties.getInternalToken())
+                    .header("X-Internal-Token", internalToken)
                     .GET()
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
