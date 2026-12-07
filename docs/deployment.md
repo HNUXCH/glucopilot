@@ -26,7 +26,6 @@ powershell -ExecutionPolicy Bypass -File scripts/stop-all.ps1
 
 脚本会逐个做健康检查并输出访问地址；已启动的组件自动跳过，可重复执行。
 四个服务进程均为**后台隐藏运行**（无终端窗口），启动后只弹出两个前端页面。
-日志在 `.build/logs/`。
 
 > ⚠️ **H2 是文件数据库**，首次启动会自动建表并灌入演示数据（约 2 秒）。
 > 若遇到 `The database is read only`，说明上次是被强制结束的，
@@ -47,120 +46,133 @@ cd web-admin   && pnpm install && pnpm dev     # http://localhost:5173，代理 
 cd web-patient && pnpm install && pnpm dev     # http://localhost:5174
 ```
 
-## 2. 生产部署（Docker Compose）
+---
 
-> ⚠️ **状态说明**：本节的编排文件（`deploy/`）是参考实现，**尚未在真实服务器上跑通**，
-> 开发机上也没有 Docker 环境验证过构建。它展示了完整的容器化思路（多阶段构建、
-> healthcheck、Nginx 反代、环境变量注入），但如果你要真机部署，请按下面的资源评估
-> 先做一次改造，并预留 1~2 小时排错。
+## 2. 单机部署
 
-```bash
-cd deploy
-cp .env.example .env      # 修改密码与密钥
-docker compose up -d --build
-```
+三个进程：Java 后端、Python AI 服务、Nginx（托管两个前端 dist 并反代 `/api`）。
+建议顺序：先装 MySQL + Redis → 起后端 → 起 AI 服务 → 配 Nginx。
 
-启动后：
-
-| 地址 | 内容 |
-|---|---|
-| `http://<host>/` | 患者端 |
-| `http://<host>/admin/` | 运营端 |
-| `http://<host>/api/` | 后端 API（Nginx 反代） |
-
-拓扑：
-
-```
-          ┌──────────┐
-  :80 ───►│  nginx   │──/api/──►┌────────┐        ┌──────────┐
-          │  静态资源 │          │ server │───────►│  mysql   │
-          └──────────┘          │  :8080 │───────►│  redis   │
-                                └────┬───┘        └──────────┘
-                                     │ 内部令牌 + SSE
-                                     ▼
-                                ┌──────────┐
-                                │ ai-service│  :8000
-                                └──────────┘
-```
-
-### 资源评估（重要）
-
-五个容器同时跑，内存是硬约束。典型占用：
-
-| 组件 | 典型 RSS | 说明 |
-|---|---|---|
-| `mysql:8.0` | 400–500 MB | 默认 buffer pool 128MB |
-| `redis:7` | 20–40 MB | |
-| `server`（JVM） | 450–650 MB | 默认堆 = 物理内存 1/4 |
-| `ai-service` | 200–300 MB | sklearn + jieba + 检索索引常驻 |
-| `web`（nginx） | 10 MB | |
-| dockerd + 系统 | 230–370 MB | |
-| **合计** | **1.3–1.9 GB** | |
-
-因此：
-
-- **2 GB 内存的机器**：必须加 2GB swap，并给每个服务设置 `mem_limit`
-  （`mysql 512m / redis 128m / server 700m / ai 400m / web 64m`），
-  JVM 加 `-Xmx384m -XX:MaxMetaspaceSize=128m`，MySQL 加 `--innodb-buffer-pool-size=96M`。
-- **不要在低配服务器上构建镜像**：`Dockerfile.server` 里跑 Maven、`Dockerfile.ai` 里装
-  numpy/scikit-learn，构建期峰值都超过 2 GB。正确做法是本地（或 CI）构建后推镜像仓库，
-  服务器只 `docker compose pull`。
-- **带宽**：3 Mbps 下首屏体验取决于前端产物是否 gzip。< 1 Mbps 建议直接上 CDN。
-
-### 关键配置
-
-| 环境变量 | 说明 | 生产建议 |
-|---|---|---|
-| `MYSQL_ROOT_PASSWORD` | 数据库密码 | 必须修改 |
-| `APP_JWT_SECRET` | JWT 签名密钥（≥32 字节） | **必须更换** |
-| `INTERNAL_TOKEN` | Java ↔ Python 内部调用凭证 | 必须更换 |
-| `LLM_PROVIDER` | `mock` / `deepseek` / `openai_compat` | 按需 |
-| `DEEPSEEK_API_KEY` | 真实模型 Key | 用密钥管理服务注入 |
-
-> 另外：compose 里 `mysql` / `redis` 的 `ports` 是给本地调试用的，真机部署时请删掉这两行，
-> 只保留 `web` 的 `80`，否则数据库会直接暴露在公网。
-
-### 切换到 MySQL profile
-
-`docker-compose.yml` 里 server 已通过 `--spring.profiles.active=mysql` 启动，
-会自动连接 `mysql` 与 `redis` 服务，并把缓存从 Caffeine 切到 Redis。
-
-表结构由 `spring.sql.init` 在启动时执行 `db/schema.sql`（`CREATE TABLE IF NOT EXISTS`，幂等）。
-
-## 3. 单独部署各组件
-
-### 后端（无 Docker）
+### 2.1 后端
 
 ```bash
 cd server
 mvn -DskipTests package
+
+# 必需：这两个密钥没有安全默认值，生产必须显式传入
+export APP_JWT_SECRET="$(openssl rand -base64 48)"
+export APP_INTERNAL_TOKEN="$(openssl rand -hex 24)"
+
 java -jar target/glucopilot-server.jar \
   --spring.profiles.active=mysql \
   --spring.datasource.url=jdbc:mysql://127.0.0.1:3306/glucopilot \
-  --spring.datasource.username=root \
-  --spring.datasource.password=xxx \
+  --spring.datasource.username=glucopilot \
+  --spring.datasource.password='<db-password>' \
   --app.ai.base-url=http://127.0.0.1:8000
 ```
 
-### AI 服务
+Systemd 单元（`/etc/systemd/system/glucopilot.service`）：
+
+```ini
+[Unit]
+Description=GlucoPilot Server
+After=network.target mysql.service redis.service
+
+[Service]
+User=glucopilot
+WorkingDirectory=/opt/glucopilot/server
+EnvironmentFile=/opt/glucopilot/server.env
+ExecStart=/usr/bin/java -Xmx512m -XX:MaxMetaspaceSize=160m \
+          -jar /opt/glucopilot/server/glucopilot-server.jar
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`server.env` 里放 `APP_JWT_SECRET`、`APP_INTERNAL_TOKEN`、`APP_AI_BASE_URL`、
+`MYSQL_*` 等变量，权限设成 `600`。
+
+### 2.2 AI 服务
 
 ```bash
 cd ai-service
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2
 ```
 
 > 单进程是 CPU 密集型瓶颈（见 [performance.md](performance.md) §7），生产建议 `--workers` ≥ 2。
-> 若使用多 worker，注意知识库索引会在每个进程各建一份（当前 46 个 chunk，内存占用可忽略）。
+> 多 worker 时知识库索引会在每个进程各建一份（当前 46 个 chunk，内存占用可忽略）。
 
-### 前端
+`ai-service/.env` 里配置 `LLM_PROVIDER` 与 `DEEPSEEK_API_KEY`（或 `LLM_API_KEY`）。
+`INTERNAL_TOKEN` 必须与后端 `APP_INTERNAL_TOKEN` 一致，否则 Java ↔ Python 调用会被拒。
+
+### 2.3 前端
 
 ```bash
-cd web-admin && pnpm install && pnpm build   # dist/ 交给 Nginx
+cd web-admin   && pnpm install && pnpm build   # 产出 dist/
 cd web-patient && pnpm install && pnpm build
 ```
 
-## 4. 可观测性
+Nginx 关键配置：
+
+```nginx
+server {
+    listen 80;
+    server_name _;
+
+    # 患者端
+    root /var/www/glucopilot/patient;
+    index index.html;
+    location / { try_files $uri $uri/ /index.html; }
+
+    # 运营端（挂在 /admin/ 下）
+    location /admin/ {
+        alias /var/www/glucopilot/admin/;
+        try_files $uri $uri/ /admin/index.html;
+    }
+
+    # 后端接口
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+
+        # SSE 必须关缓冲，否则流式回答会一次性吐出
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+        add_header X-Accel-Buffering no;
+    }
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+}
+```
+
+### 2.4 关键环境变量
+
+| 变量 | 说明 | 要求 |
+|---|---|---|
+| `APP_JWT_SECRET` | JWT 签名密钥（≥32 字节） | **必须设置**，无默认值 |
+| `APP_INTERNAL_TOKEN` | Java ↔ Python 内部调用凭证 | **必须设置**，且两端一致 |
+| `MYSQL_PASSWORD` | 数据库密码 | 必须设置 |
+| `LLM_PROVIDER` | `mock` / `deepseek` / `openai_compat` | 按需 |
+| `DEEPSEEK_API_KEY` | 真实模型 Key | 只放在服务器本地 `ai-service/.env` |
+
+### 2.5 切换到 MySQL profile
+
+`--spring.profiles.active=mysql` 会把数据源切到 MySQL、缓存从 Caffeine 切到 Redis。
+
+表结构与唯一约束由 `spring.sql.init` 在启动时执行 `db/schema.sql`（`CREATE TABLE IF NOT EXISTS`，
+幂等）。已有的 MySQL 库还需要手工执行一次 `db/mysql-indexes.sql` 补二级索引 —— 索引清单与
+设计依据见 [performance.md](performance.md) §4.1。
+
+---
+
+## 3. 可观测性
 
 | 端点 | 说明 | 权限 |
 |---|---|---|
@@ -187,13 +199,14 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     bearer_token: <ADMIN_JWT>
     static_configs:
-      - targets: ["server:8080"]
+      - targets: ["127.0.0.1:8080"]
 ```
 
-> 生产更推荐在 Nginx 层做 IP 白名单（`deploy/nginx.conf` 已给出示例），
-> 而不是把 Token 写进抓取配置。
+> 生产更推荐在 Nginx 层做 IP 白名单，而不是把管理员 Token 写进抓取配置。
 
-## 5. 常见问题
+---
+
+## 4. 常见问题
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -203,3 +216,4 @@ scrape_configs:
 | SSE 一次性返回全部内容 | 反向代理开了缓冲 | 确认 `proxy_buffering off` 与 `X-Accel-Buffering: no` |
 | 中文乱码 | 控制台编码或响应头编码 | 服务端已统一 UTF-8；Windows 控制台用 `chcp 65001` |
 | Maven 命令含中文路径报错 | JDK 在 GBK 下解析参数 | 使用 `maven-settings.xml`（`${user.dir}` 相对路径），不要把中文路径写在命令行参数里 |
+| 启动报 `Could not resolve placeholder 'APP_JWT_SECRET'` | 用了 mysql profile 但没导出密钥 | 按 §2.1 导出 `APP_JWT_SECRET` / `APP_INTERNAL_TOKEN` 后再启动 |
