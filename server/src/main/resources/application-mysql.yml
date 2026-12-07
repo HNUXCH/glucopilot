@@ -1,0 +1,43 @@
+# ============================================================
+# 生产 / 演示部署：MySQL 8 + Redis
+# 启动：--spring.profiles.active=mysql
+# ============================================================
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:glucopilot}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+    hikari:
+      maximum-pool-size: 32
+      minimum-idle: 4
+      connection-timeout: 3000
+      pool-name: mysql-pool
+  sql:
+    init:
+      mode: always
+      continue-on-error: false
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 32
+          max-idle: 8
+          min-idle: 2
+  cache:
+    type: redis
+    redis:
+      time-to-live: 300s
+      cache-null-values: false
+
+logging:
+  level:
+    com.glucopilot: INFO
+    org.springframework.jdbc.datasource.init: WARN
+  file:
+    name: ./logs/glucopilot-server.log

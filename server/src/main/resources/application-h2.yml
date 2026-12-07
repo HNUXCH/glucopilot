@@ -1,0 +1,45 @@
+# ============================================================
+# 本地零依赖运行：H2 文件库（MODE=MySQL），无需安装数据库
+# 数据文件位于 server/data/glucopilot.mv.db
+# ============================================================
+spring:
+  datasource:
+    driver-class-name: org.h2.Driver
+    # 注意：不要加 DB_CLOSE_ON_EXIT=FALSE —— 它会让 H2 关闭自己的 JVM 关闭钩子，
+    # 进程被强制结束后数据库下次会以「只读」模式打开。保持默认即可。
+    url: jdbc:h2:file:./data/glucopilot;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;NON_KEYWORDS=VALUE
+    username: sa
+    password: ""
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 2
+      pool-name: h2-pool
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: false
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=2000,expireAfterWrite=120s
+
+logging:
+  level:
+    com.glucopilot: DEBUG
+    org.springframework.jdbc.datasource.init: WARN
+
+# 本地开发额外暴露 shutdown 端点：用于优雅停机（H2 是文件锁数据库，
+# 强制 kill 进程会让下一次启动以只读模式打开，必须走优雅停机）。
+# 生产 profile 未开启该端点。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  health:
+    # 本地开发不依赖 Redis，关闭其健康检查，否则 /actuator/health 会因
+    # RedisConnectionFactory 连不上 6379 而整体变为 DOWN(503)
+    redis:
+      enabled: false

@@ -1,0 +1,97 @@
+server:
+  port: 8080
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: 200
+    max-connections: 8192
+
+spring:
+  application:
+    name: glucopilot-server
+  profiles:
+    active: h2
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  mvc:
+    async:
+      # AI 流式问答需要较长的异步超时
+      request-timeout: 120000
+  jackson:
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+      continue-on-error: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    # 慢 SQL 由 p6spy/日志插件接管，这里只保留必要开关
+    cache-enabled: false
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: glucopilot-server
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    root: INFO
+    com.glucopilot: DEBUG
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId:-}] %logger{36} - %msg%n"
+
+# ============================ 业务自定义配置 ============================
+app:
+  jwt:
+    # 生产环境务必通过环境变量 APP_JWT_SECRET 覆盖
+    secret: ${APP_JWT_SECRET:Z2x1Y29waWxvdC1zdWdhci1oZWFsdGgtc2VjcmV0LWtleS0yMDI1LXJlc2VhcmNo}
+    patient-ttl-seconds: 604800
+    admin-ttl-seconds: 28800
+  internal:
+    # Java <-> Python AI 服务之间的内部调用凭证
+    token: ${APP_INTERNAL_TOKEN:glucopilot-internal-2025}
+  ai:
+    base-url: ${AI_SERVICE_URL:http://127.0.0.1:8000}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 120000
+    stream-timeout-ms: 120000
+    # AI 不可用时是否降级为本地规则回答
+    fallback-enabled: true
+  security:
+    # 登录失败锁定策略
+    max-login-attempts: 5
+    lock-minutes: 15
+  seed:
+    # 演示数据初始化（仅初始化一次）
+    enabled: true
