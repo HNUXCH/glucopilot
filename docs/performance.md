@@ -1,0 +1,271 @@
+# 高并发设计与压测报告
+
+> 这篇讲两件事：**为什么 AI 流式接口的并发模型和普通 REST 完全不同**，
+> 以及**用压测把问题打出来、改掉、再验证**的完整过程。
+
+---
+
+## 1. 并发模型：SSE 不能在 Tomcat 线程上读
+
+### 1.1 问题本质
+
+普通 REST 接口的耗时是毫秒级：`请求 → 查库 → 返回`，线程占用极短。
+而 AI 流式回答的耗时是**秒级**（本项目 mock provider 下 0.5~5s，真实大模型常见 3~20s）。
+
+如果直接在 Controller 里读下游流并转发：
+
+```
+200 个并发 SSE 连接  →  200 个 Tomcat 请求线程被长时间占用
+                    →  Tomcat 默认 maxThreads=200 被吃满
+                    →  连 /actuator/health 都进不来
+```
+
+这是把「长连接」当「短请求」处理的典型后果。
+
+### 1.2 解法：请求线程立即释放，业务在专用线程池完成
+
+```java
+@PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+public ResponseEntity<SseEmitter> chat(@Valid @RequestBody ChatReq req) {
+    SseEmitter emitter = aiChatService.chat(patientId, req);   // 内部提交到线程池
+    return ResponseEntity.ok()
+            .header("X-Accel-Buffering", "no")                  // 关掉 Nginx 缓冲
+            .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-transform")
+            .body(emitter);
+}
+```
+
+Servlet 3 的异步模型（`SseEmitter`）让容器线程在返回 `emitter` 后**立刻归还线程池**，
+真正的读流、转发、落库发生在 `aiStreamExecutor` 里。
+
+```
+耗时分布（压测实测，64 并发）
+┌──────────────────────────────────────────────────────────────┐
+│ Tomcat 线程占用  │███ 约 1~3ms（建会话 + 抢闸门 + 返回 emitter）│
+│ 工作线程占用     │████████████████████████ 300~6000ms（读流转发）│
+└──────────────────────────────────────────────────────────────┘
+```
+
+### 1.3 线程池参数不是拍脑袋的
+
+```java
+new ThreadPoolExecutor(
+    32, 256,                    // core / max
+    60, TimeUnit.SECONDS,
+    new ArrayBlockingQueue<>(32),  // ← 关键：小队列
+    threadFactory,
+    new ThreadPoolExecutor.AbortPolicy());  // 满了直接拒，不堆积
+```
+
+**为什么队列这么小**：`ThreadPoolExecutor` 的调度规则是「核心线程满了先排队，
+队列满了才扩到 max」。如果队列开 1000，200 并发会变成"32 个线程干活 + 168 个排队"，
+首字延迟从 300ms 恶化到 5s+，而线程数永远上不去。
+
+小队列（32）迫使线程池快速扩到 max=256，配合前置信号量（全局 200）做到：
+**要么立刻开始干，要么立刻失败**，绝不排队。
+
+---
+
+## 2. 三级流量控制
+
+```
+                  ┌─────────────────────────────────────────┐
+  请求 ──────────►│ 1. 每小时频控  60 次/患者/小时            │  超限 → 429
+                  ├─────────────────────────────────────────┤
+                  │ 2. 每日配额    300 次/患者/天             │  超限 → 429
+                  ├─────────────────────────────────────────┤
+                  │ 3. 并发闸门    全局 200 + 每患者互斥 1     │  超限 → 429
+                  └─────────────────────────────────────────┘
+```
+
+### 2.1 并发闸门（`StreamGuard`）
+
+```java
+Integer current = userHolds.merge(patientId, 1, Integer::sum);
+if (current > perUserLimit) { userHolds.merge(patientId, -1, Integer::sum); return false; }
+if (!globalPermits.tryAcquire()) { userHolds.merge(patientId, -1, Integer::sum); return false; }
+activeStreams.incrementAndGet();
+return true;
+```
+
+- **全局信号量**：保护自己不被突发流量打爆，也保护下游模型服务
+- **每用户互斥**：同一个用户开两条流没有任何业务意义，只会被脚本刷
+- **失败即拒**：返回 429 而不是排队 —— 排队会让首字延迟不可控，交互式场景体验更差
+
+### 2.2 为什么业务错误要用 HTTP 429
+
+这是压测时踩到的坑（见 §5.2）：
+
+SSE 客户端（浏览器 `fetch`）要根据 **HTTP 状态码**决定是否进入流式解析。
+如果闸门拒绝时返回 `HTTP 200 + {"code":42900}`，前端会把这段 JSON 当成事件流去解析，
+拿到空响应，然后显示一个"AI 没有回复"的诡异状态。
+
+所以在 `AiChatController` 里加了一个**控制器级** `@ExceptionHandler`，
+只对这一个接口把业务码映射为真实状态（429/401/403/409/400），
+其余 REST 接口仍保持统一的 `200 + code` 约定，不影响前端拦截器。
+
+---
+
+## 3. 缓存与击穿防护
+
+| 场景 | 策略 |
+|---|---|
+| 患者档案（每条 AI 请求都要读） | Caffeine 本地缓存，TTL 120s |
+| 看板聚合（多表 JOIN，秒级） | `@Cacheable` + 手动 `POST /admin/dashboard/refresh` |
+| 积分余额 | `@CacheEvict` 在扣减后失效 |
+| 热点知识库 | Python 侧启动时全量载入内存（67 chunks），零 IO |
+
+配置层面：`spring.cache.type=caffeine`（开发） / `redis`（生产 profile）。
+业务代码只依赖 Spring Cache 抽象，**换实现不改一行代码**。
+
+---
+
+## 4. 数据库层
+
+- **索引意识**：`glucose_reading(patient_id, measured_at)`、`ai_message(conversation_id, sequence_no)`、
+  `post(status, hot_score)`、`device(sn)` 唯一
+- **避免 N+1**：社区列表一次性 `IN` 查作者 + 一次性 `IN` 查当前用户点赞集合
+- **批量写**：演示数据初始化用多值 `INSERT`（4700 条从 4700 次往返降到 24 次）
+- **原子操作优先**：
+  - 计数：`UPDATE ... SET like_count = like_count + 1`（不做读-改-写）
+  - 库存：`UPDATE ... WHERE stock >= n`（杜绝超卖）
+  - 积分：`SELECT ... FOR UPDATE` + 条件 UPDATE（杜绝负余额）
+- **分页硬上限**：`size` 最大 100，防止 `size=100000` 拖垮数据库
+
+---
+
+## 5. 压测：怎么把问题打出来
+
+工具：[`scripts/loadtest.mjs`](../scripts/loadtest.mjs)（零依赖 Node 脚本，
+两个场景：`api` 混合读、`ai` 流式并发，输出 p50/p95/p99 与错误分布）。
+
+环境：Windows / JDK 17 / H2 文件库 / Node 24 / 单机 8 核 / Python 单进程 uvicorn。
+
+### 5.1 结果
+
+**REST 混合读（7 个接口轮询）**
+
+```bash
+node scripts/loadtest.mjs --scenario api --concurrency 32 --requests 640
+```
+
+| 指标 | 值 |
+|---|---|
+| 成功率 | **100%**（640/640） |
+| 吞吐 | **789 QPS** |
+| P50 / P95 / P99 | **30 / 84 / 115 ms** |
+| 最大 | 139 ms |
+
+**AI 流式（16 用户并发）**
+
+| 指标 | 值 |
+|---|---|
+| 成功率 | 100%（64/64） |
+| 首字 P50 / P95 | 149 / 213 ms |
+| 总耗时 P50 / P95 | 378 / 464 ms |
+
+**AI 流式（64 用户并发，128 请求）**
+
+| 指标 | 值 |
+|---|---|
+| 成功率 | **100%**（128/128） |
+| 首字 P50 / P95 / P99 | 2365 / 3409 / 3542 ms |
+| 总耗时 P50 / P95 / P99 | 4535 / 6222 / 6504 ms |
+| **峰值活跃流** | **64**（`ai_stream_active` 逐秒采样：`0→64→…→64→32→21→0`） |
+| 闸门拒绝 | 0 |
+| 5xx | 0 |
+
+> 峰值活跃流精确等于并发数、结束后完整回落到 0 —— 说明闸门没有泄漏许可，
+> 线程池没有任务堆积。**Java 侧不是瓶颈**。
+
+**瓶颈定位**：64 并发下首字 2.3s、总耗时 4.5s，而 16 并发下只有 0.15s/0.4s。
+线性恶化说明 Python 侧（单进程 uvicorn + CPU 密集型向量检索/生成）是串行瓶颈，
+而 Java 网关在 64 并发下依然零拒绝、零错误。
+
+### 5.2 单用户互斥的验证
+
+```bash
+node scripts/loadtest.mjs --scenario ai --users 1 --concurrency 10 --requests 20
+```
+
+```
+13 × HTTP 429 {"code":42900,"message":"当前有正在进行的对话，请等待回复完成后再提问"}
+```
+
+设计生效：同一个患者并发开流被正确拦截，并且拿到**可展示的中文提示**而不是裸状态码。
+
+---
+
+## 6. 踩坑复盘（三个真实缺陷）
+
+### 6.1 `VALUE` 是 H2 的保留字
+
+MyBatis-Plus 在为「列名 ≠ 属性名」的字段生成投影时会自动追加别名：`glucose_value AS value`。
+MySQL 8 里 `VALUE` 是非保留字，能跑；H2 2.x 里它是保留字，直接语法错误。
+
+**修复**：列名改为 `glucose_value` / `alert_value`，并在 H2 URL 加 `NON_KEYWORDS=VALUE`；
+统计类查询改用显式投影（`SELECT glucose_value ...`）而不是 `LambdaQueryWrapper.select(...)`。
+
+> 教训：跨数据库方言开发时，别用非标准保留字做列名。`value` / `key` / `level` / `day` 都是坑。
+
+### 6.2 Spring Security 会让 SSE 连接"莫名其妙断掉" ★
+
+**现象**：单用户请求 100% 成功，但 8 个并发用户时大量请求报 `HTTP 200 terminated` ——
+连接建立后立即被掐断，客户端一个事件都收不到。
+
+**日志**：
+
+```
+Servlet.service() threw exception [Unable to handle the Spring Security Exception
+because the response is already committed.] with root cause
+org.springframework.security.access.AccessDeniedException: Access Denied
+    at AuthorizationFilter.doFilter(AuthorizationFilter.java:98)
+```
+
+**根因**：`SseEmitter` 完成时会触发 Servlet 容器的 **ASYNC 派发**，
+这个派发会**重新走一遍 Security 过滤器链**。但此时：
+- `JwtAuthFilter` 继承 `OncePerRequestFilter`，默认**跳过**异步派发
+- `SecurityContextHolder` 又是 `ThreadLocal`，原线程清理后新线程里为空
+
+于是 `AuthorizationFilter` 认为"未认证"，抛 `AccessDeniedException`；
+而响应已经提交（SSE 头已发出），Spring 无法再写 401，最终 Tomcat 直接断开连接。
+
+**修复**：
+
+```java
+.authorizeHttpRequests(auth -> auth
+    .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR, DispatcherType.FORWARD)
+        .permitAll()
+    ...)
+```
+
+**为什么安全**：`DispatcherType` 由容器设置，外部请求无法伪造；
+这几个派发类型只可能来自服务端内部（异步完成、错误页、forward）。
+
+**修复后**：8 并发 → 16 并发 → 64 并发，成功率从 0% 变成 100%。
+
+> 这是本次重制最有价值的一次排查：**它只在并发 + 异步 + 安全框架三者叠加时出现**，
+> 单测和手工点点点都发现不了。
+
+### 6.3 统一响应体与 SSE 的冲突
+
+见 §2.2。业务错误返回 `200 + code` 对 REST 友好，对 SSE 是灾难。
+
+**修复**：控制器级异常处理，把闸门/配额类错误映射为真实 HTTP 状态。
+
+---
+
+## 7. 还没做但值得做
+
+| 方向 | 说明 |
+|---|---|
+| **Python 多 worker** | `uvicorn --workers 4` + 进程内索引共享（或用独立检索服务），把串行瓶颈摊开 |
+| **Redis 分布式限流** | 当前 `StreamGuard` 是单机信号量；多实例部署需换 Redisson `RSemaphore` / Redis + Lua 滑动窗口 |
+| **语义缓存** | 相似问题命中缓存，预计可省 20%~30% 模型调用 |
+| **响应压缩** | SSE 不适合 gzip（会破坏流式），但可以缩短 delta 粒度 |
+| **全链路追踪** | 已透传 `X-Trace-Id`，接入 SkyWalking 即可看 Java→Python→Java 的完整链路 |
+| **模型侧流控** | 按 provider 维度做并发配额，避免单一模型打满影响全站 |
+
+---
+
+> 相关文档：[AI 对话管理](ai-conversation.md) · [架构设计](architecture.md) · [接口契约](api.md)
