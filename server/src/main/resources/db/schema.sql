@@ -2,7 +2,7 @@
 -- GlucoPilot 糖航 · 数据库 Schema
 -- 方言：H2(MODE=MySQL) / MySQL 8.0+ 双兼容
 -- 约定：不使用 ENGINE / COMMENT / JSON / UNSIGNED 等方言特性；
---       唯一约束使用表内 CONSTRAINT，二级索引见 indexes-mysql.sql
+--       唯一约束使用表内 CONSTRAINT，二级索引见 mysql-indexes.sql
 -- 逻辑删除统一使用 deleted 标记（MyBatis-Plus @TableLogic）
 -- =====================================================================
 
