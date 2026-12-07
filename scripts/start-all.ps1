@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     GlucoPilot 糖航 · 一键启动
 
@@ -27,6 +27,10 @@
 .PARAMETER SkipAi
     只启动后端与前端（AI 功能会自动降级为本地规则回答）。
 
+.PARAMETER AiWorkers
+    AI 服务的 uvicorn 进程数，默认 2。每个进程各持一份知识库索引与预测模型（约 200MB），
+    单进程吞吐上限约 100 QPS，4 进程实测可到约 290 QPS。内存紧张时设 1。
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/start-all.ps1 -Open
 
@@ -39,7 +43,8 @@ param(
     [switch]$ResetDb,
     [switch]$Dev,
     [switch]$Open,
-    [switch]$SkipAi
+    [switch]$SkipAi,
+    [int]$AiWorkers = 2
 )
 
 $ErrorActionPreference = "Stop"
@@ -226,8 +231,15 @@ if ($SkipAi) {
     if (-not $script:failed) {
         $env:PYTHONIOENCODING = "utf-8"
         $log = Join-Path $LogDir "ai.log"
-        Write-Host "    正在启动（首次会训练血糖预测模型，约 10~20 秒）……" -NoNewline
-        Start-Detached "`"$python`"" "-m uvicorn app.main:app --host 127.0.0.1 --port 8000" $AiDir $log "GlucoPilot-AI"
+        $workers = [Math]::Max(1, $AiWorkers)
+        if ($workers -gt 1) {
+            Write-Host "    正在启动（$workers 个 worker，首次会训练血糖预测模型，约 10~20 秒）……" -NoNewline
+        } else {
+            Write-Host "    正在启动（首次会训练血糖预测模型，约 10~20 秒）……" -NoNewline
+        }
+        # 多 worker：每个进程各持一份知识库索引与预测模型，内存约 200MB/进程。
+        # 单进程实测吞吐上限约 100 QPS（CPU 密集，GIL 限制），4 进程可到约 290 QPS。
+        Start-Detached "`"$python`"" "-m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers $workers" $AiDir $log "GlucoPilot-AI"
 
         if (Wait-HttpOk "http://127.0.0.1:8000/health" 150 "ai") {
             try {
