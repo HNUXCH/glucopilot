@@ -1,0 +1,21 @@
+# -*- coding: utf-8 -*-
+# ---------------------------------------------------------------------------
+# GlucoPilot AI Service 运行依赖（Python 3.12 / Windows）
+# 说明：全部为纯 CPU、可离线安装的轻量依赖，不引入 torch / transformers / faiss。
+# 国内网络较慢时：
+#   pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+# ---------------------------------------------------------------------------
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.8.0,<3.0.0
+pydantic-settings>=2.4.0,<3.0.0
+httpx>=0.27.0,<1.0.0
+numpy>=1.26.0,<3.0.0
+scikit-learn>=1.5.0,<2.0.0
+# scikit-learn 的运行时依赖，用于模型缓存（.cache/glucose_model.joblib）
+joblib>=1.4.0,<2.0.0
+jieba>=0.42.1,<1.0.0
+python-dotenv>=1.0.0,<2.0.0
+
+# ---- 开发/测试 ----
+pytest>=8.2.0,<9.0.0

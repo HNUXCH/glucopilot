@@ -1,0 +1,17 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# ---- 虚拟环境 ----
+.venv/
+venv/
+
+# ---- 运行期缓存（模型、日志、临时请求）----
+.cache/
+
+# ---- 本地配置（含密钥，禁止提交）----
+.env
+.env.local
