@@ -113,7 +113,7 @@ SSE 客户端（浏览器 `fetch`）要根据 **HTTP 状态码**决定是否进�
 | 患者档案（每条 AI 请求都要读） | Caffeine 本地缓存，TTL 120s |
 | 看板聚合（多表 JOIN，秒级） | `@Cacheable` + 手动 `POST /admin/dashboard/refresh` |
 | 积分余额 | `@CacheEvict` 在扣减后失效 |
-| 热点知识库 | Python 侧启动时全量载入内存（67 chunks），零 IO |
+| 热点知识库 | Python 侧启动时全量载入内存（46 chunks），零 IO |
 
 配置层面：`spring.cache.type=caffeine`（开发） / `redis`（生产 profile）。
 业务代码只依赖 Spring Cache 抽象，**换实现不改一行代码**。
