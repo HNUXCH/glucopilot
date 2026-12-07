@@ -307,6 +307,7 @@ CREATE TABLE IF NOT EXISTS ai_eval_run (
     total_cases     INT         NOT NULL DEFAULT 0,
     passed_cases    INT         NOT NULL DEFAULT 0,
     recall_at_k     DECIMAL(5,4),
+    mrr             DECIMAL(5,4) NOT NULL DEFAULT 0,
     faithfulness    DECIMAL(5,4),
     refusal_acc     DECIMAL(5,4),
     duration_ms     BIGINT,

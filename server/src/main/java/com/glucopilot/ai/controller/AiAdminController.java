@@ -203,6 +203,7 @@ public class AiAdminController {
     private AiDtos.EvalRunVO toEvalVO(AiEvalRun run) {
         return new AiDtos.EvalRunVO(run.getId(), run.getName(), run.getTotalCases(), run.getPassedCases(),
                 run.getRecallAtK() == null ? null : run.getRecallAtK().doubleValue(),
+                run.getMrr() == null ? null : run.getMrr().doubleValue(),
                 run.getFaithfulness() == null ? null : run.getFaithfulness().doubleValue(),
                 run.getRefusalAcc() == null ? null : run.getRefusalAcc().doubleValue(),
                 run.getDurationMs(),

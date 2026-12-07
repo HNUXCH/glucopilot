@@ -88,6 +88,7 @@ public final class AiDtos {
             Integer total,
             Integer passed,
             Double recallAtK,
+            Double mrr,
             Double faithfulness,
             Double refusalAcc,
             Long durationMs,

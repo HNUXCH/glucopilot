@@ -28,6 +28,9 @@ public class AiEvalRun {
 
     private BigDecimal recallAtK;
 
+    /** 平均倒数排名：只看首条命中文档的位次，弥补 Recall@K 在小语料上易满分的问题 */
+    private BigDecimal mrr;
+
     private BigDecimal faithfulness;
 
     private BigDecimal refusalAcc;

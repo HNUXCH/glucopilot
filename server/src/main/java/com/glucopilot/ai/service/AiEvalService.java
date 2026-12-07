@@ -39,6 +39,7 @@ public class AiEvalService {
             run.setTotalCases(resp.path("total").asInt(0));
             run.setPassedCases(resp.path("passed").asInt(0));
             run.setRecallAtK(decimal(resp.path("recallAtK").asDouble(0)));
+            run.setMrr(decimal(resp.path("mrr").asDouble(0)));
             run.setFaithfulness(decimal(resp.path("faithfulness").asDouble(0)));
             run.setRefusalAcc(decimal(resp.path("refusalAcc").asDouble(0)));
             run.setDurationMs(resp.path("durationMs").asLong(0));
@@ -48,6 +49,7 @@ public class AiEvalService {
             run.setTotalCases(0);
             run.setPassedCases(0);
             run.setRecallAtK(BigDecimal.ZERO);
+            run.setMrr(BigDecimal.ZERO);
             run.setFaithfulness(BigDecimal.ZERO);
             run.setRefusalAcc(BigDecimal.ZERO);
             run.setDurationMs(0L);
