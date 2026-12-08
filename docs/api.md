@@ -166,6 +166,17 @@ records: `{ "id":1,"changeAmount":10,"balanceAfter":320,"eventType":"RECORD_GLUC
 
 ---
 
+### 回答反馈
+
+- `POST /ai/messages/{messageId}/feedback` `{ "rating": 1|-1, "reason": "NOT_RELEVANT|WRONG_FACT|TOO_LONG|UNSAFE|OTHER", "comment": "..." }`
+  → `{ "id": 1, "messageId": 26, "rating": -1, "reason": "WRONG_FACT", "comment": "..." }`
+
+约束：
+
+- 只能评价**自己会话**里的助手消息，否则 404（防止按 ID 探测他人回答）
+- `rating` 只接受 `1` / `-1`；点踩时 `reason` 必须是枚举值，缺省为 `OTHER`
+- 同一患者对同一消息重复提交是**覆盖**（唯一键 `uk_feedback_message_patient`）
+
 ### 命中语义缓存时的差异
 
 `done` 事件会多两个字段，其余事件序列不变（前端无需改动）：
@@ -278,6 +289,14 @@ records: `{ "id":1,"changeAmount":10,"balanceAfter":320,"eventType":"RECORD_GLUC
 - GET `/admin/glucose/trend?days=30` → `[{ date, avg, fasting, postprandial, min, max, count }]`
 - GET `/admin/glucose/hourly-distribution?days=30` → `[{ hour, avg, count, highRate }]`（24 条，`highRate` 为该小时 >10.0 的占比）
 - GET `/admin/glucose/period-distribution?days=30` → `[{ period, avg, count, inRangeRate }]`
+
+### 8.10 AI 反馈
+
+- `GET /admin/ai/feedback?page&size&rating` → 分页；`rating=-1` 即 badcase 池
+  每条带 `question` / `answer` / `intent` / `retrievedDocs`（由 message_id 回查，不冗余存储）
+- `GET /admin/ai/feedback/stats?days=7` → `{ total, good, bad, goodRate, badReasons:[{reason,count}] }`
+- `GET /admin/ai/feedback/golden-drafts?limit=20` → 评测用例草稿数组
+  （`query` + `expected_docs` + `must_include: []`，人工补齐后并入 golden set）
 
 ### 8.9 系统
 - GET `/admin/audit-logs?page&size`
