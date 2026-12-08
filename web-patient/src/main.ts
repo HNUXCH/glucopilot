@@ -16,7 +16,8 @@ import {
   SwipeCell,
   Switch,
   Tabbar,
-  TabbarItem
+  TabbarItem,
+  Uploader
 } from 'vant'
 import 'vant/lib/index.css'
 import '@/styles/index.scss'
@@ -43,5 +44,6 @@ app.use(SwipeCell)
 app.use(Switch)
 app.use(Tabbar)
 app.use(TabbarItem)
+app.use(Uploader)
 
 app.mount('#app')

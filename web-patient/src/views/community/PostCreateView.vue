@@ -2,8 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showSuccessToast, showToast } from 'vant'
+import type { UploaderFileListItem } from 'vant'
 import AppHeader from '@/components/AppHeader.vue'
 import { createPost, getTopics } from '@/api/community'
+import { uploadImage } from '@/api/file'
 import type { TopicStat } from '@/types'
 
 const router = useRouter()
@@ -15,6 +17,13 @@ const content = ref('')
 const topic = ref('')
 const topics = ref<TopicStat[]>([])
 const submitting = ref(false)
+const uploading = ref(false)
+
+/** 已上传成功的图片（v-model 交给 van-uploader 维护，类型用它自带的） */
+const files = ref<UploaderFileListItem[]>([])
+const imageUrls = computed(() =>
+  files.value.map((item) => item.url).filter((url): url is string => Boolean(url))
+)
 
 const topicOptions = computed(() =>
   topics.value.length ? topics.value.map((item) => item.name) : fallbackTopics
@@ -39,6 +48,31 @@ async function loadTopics(): Promise<void> {
   }
 }
 
+/**
+ * 选图后立即上传，拿到服务端地址再提交帖子。
+ * 之所以不把文件塞进发帖请求：图片体积大、失败要单独重试，
+ * 和「发一条文字帖」是两种失败语义，分开处理前端才好做局部重试。
+ */
+async function afterRead(item: UploaderFileListItem | UploaderFileListItem[]): Promise<void> {
+  const list = Array.isArray(item) ? item : [item]
+  uploading.value = true
+  try {
+    for (const entry of list) {
+      if (!entry.file) continue
+      try {
+        entry.status = 'uploading'
+        entry.url = await uploadImage(entry.file)
+        entry.status = 'done'
+      } catch (error) {
+        entry.status = 'failed'
+        entry.message = '上传失败，请重试'
+      }
+    }
+  } finally {
+    uploading.value = false
+  }
+}
+
 async function submit(): Promise<void> {
   if (title.value.trim().length < 2) {
     showToast({ message: '标题至少 2 个字', position: 'bottom' })
@@ -59,7 +93,8 @@ async function submit(): Promise<void> {
     const result = await createPost({
       title: title.value.trim(),
       content: content.value.trim(),
-      topic: topic.value
+      topic: topic.value,
+      images: imageUrls.value
     })
 
     if (result.status === 'PENDING') {
@@ -109,6 +144,22 @@ onMounted(() => {
           show-word-limit
           placeholder="分享你的控糖经验、饮食心得，或者此刻的心情…"
           class="content-field"
+        />
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">添加图片</h2>
+          <span class="section-sub">最多 9 张 · JPG/PNG · 5MB 内</span>
+        </div>
+        <van-uploader
+          v-model="files"
+          :max-count="9"
+          :max-size="5 * 1024 * 1024"
+          accept="image/jpeg,image/png"
+          multiple
+          :after-read="afterRead"
+          @oversize="showToast({ message: '单张图片不能超过 5MB', position: 'bottom' })"
         />
       </section>
 
