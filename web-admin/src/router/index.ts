@@ -43,6 +43,7 @@ export const adminMenu: AdminMenuGroup[] = [
     items: [
       { title: '内容审核', path: '/content/posts', icon: 'ChatDotSquare', badge: 'pendingPosts' },
       { title: 'AI 会话审计', path: '/ai/conversations', icon: 'ChatDotRound' },
+      { title: 'AI 反馈', path: '/ai/feedback', icon: 'ChatLineSquare' },
       { title: 'AI 评测', path: '/ai/eval', icon: 'DataAnalysis' },
     ],
   },
