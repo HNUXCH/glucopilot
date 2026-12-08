@@ -9,6 +9,7 @@ import com.glucopilot.common.api.ErrorCode;
 import com.glucopilot.common.api.PageResult;
 import com.glucopilot.common.exception.BizException;
 import com.glucopilot.community.dto.CommunityDtos;
+import com.glucopilot.community.event.PostSubmittedEvent;
 import com.glucopilot.community.entity.Comment;
 import com.glucopilot.community.entity.Post;
 import com.glucopilot.community.entity.PostLike;
@@ -33,6 +34,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -60,7 +62,8 @@ import org.springframework.util.StringUtils;
 @Service
 public class PostService {
 
-    private static final String STATUS_PENDING = "PENDING";
+    /** PENDING：已落库、等待审核。对 sweeper 可见，避免两处各写一个字面量 */
+    public static final String STATUS_PENDING = "PENDING";
     private static final String STATUS_PUBLISHED = "PUBLISHED";
     private static final String STATUS_REJECTED = "REJECTED";
     private static final String AUDIT_SOURCE_AI = "AI";
@@ -89,6 +92,7 @@ public class PostService {
     private final PointsService pointsService;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     public PostService(PostMapper postMapper,
                        CommentMapper commentMapper,
@@ -97,7 +101,8 @@ public class PostService {
                        ContentModerationService moderationService,
                        PointsService pointsService,
                        AuditLogService auditLogService,
-                       ObjectMapper objectMapper) {
+                       ObjectMapper objectMapper,
+                       ApplicationEventPublisher eventPublisher) {
         this.postMapper = postMapper;
         this.commentMapper = commentMapper;
         this.postLikeMapper = postLikeMapper;
@@ -106,6 +111,7 @@ public class PostService {
         this.pointsService = pointsService;
         this.auditLogService = auditLogService;
         this.objectMapper = objectMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     // ==================================================================
@@ -137,6 +143,26 @@ public class PostService {
         post.setStatus(STATUS_PENDING);
         postMapper.insert(post);
 
+        // 审核走异步：接口只负责落库 + 投事件，耗时与审核模型无关。
+        // 事件在事务提交后（AFTER_COMMIT）才被消费，避免审核线程读到一条后滚的帖子。
+        eventPublisher.publishEvent(new PostSubmittedEvent(post.getId(), patientId));
+
+        return new CommunityDtos.PostCreateResp(post.getId(), STATUS_PENDING, "内容已提交，审核中");
+    }
+
+    /**
+     * 审核一条 PENDING 帖子并回写结论。
+     *
+     * <p>由 {@link PostAuditListener}（正常路径）与 {@link ModerationSweeper}（补偿路径）
+     * 调用，因此<b>必须幂等</b>：进方法先校验状态，非 PENDING 直接返回。</p>
+     */
+    public void auditPendingPost(Long postId) {
+        long startedAt = System.nanoTime();
+        Post post = postMapper.selectById(postId);
+        if (post == null || !STATUS_PENDING.equals(post.getStatus())) {
+            return;
+        }
+
         ContentModerationService.ModerationResult result =
                 moderationService.moderate(post.getTitle(), post.getContent());
         String reason = truncate(result.reason(), AUDIT_REASON_MAX_LENGTH);
@@ -148,15 +174,23 @@ public class PostService {
         patch.setAuditReason(reason);
         patch.setAuditSource(AUDIT_SOURCE_AI);
         patch.setHotScore(computeHotScore(0, 0, 0, post.getCreatedAt()));
-        postMapper.updateById(patch);
 
-        log.info("帖子发布审核完成 postId={}, status={}, score={}, source={}",
-                post.getId(), result.action(), result.score(), result.source());
+        // 条件更新：只有仍是 PENDING 才改，避免并发重复审核把已人工处理的结果覆盖掉
+        int updated = postMapper.update(patch, new LambdaQueryWrapper<Post>()
+                .eq(Post::getId, post.getId())
+                .eq(Post::getStatus, STATUS_PENDING));
+        if (updated == 0) {
+            log.debug("帖子已被其他路径审核，跳过 postId={}", postId);
+            return;
+        }
+
+        log.info("帖子审核完成 postId={}, status={}, score={}, source={}, auditCostMs={}",
+                post.getId(), result.action(), result.score(), result.source(),
+                (System.nanoTime() - startedAt) / 1_000_000);
 
         if (result.published()) {
-            awardPostPointsAfterCommit(patientId, post.getId());
+            awardPostPointsAfterCommit(post.getPatientId(), post.getId());
         }
-        return new CommunityDtos.PostCreateResp(post.getId(), result.action(), reason);
     }
 
     /**
