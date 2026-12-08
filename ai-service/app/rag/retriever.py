@@ -369,6 +369,10 @@ class Retriever:
             for item in self.search(query, top_k=top_k)
         ]
 
+    def embed(self, text: str) -> np.ndarray:
+        """对外暴露查询向量化，语义缓存需要它做相似度比对。"""
+        return self._embed_query(text)
+
     def _embed_query(self, query: str) -> np.ndarray:
         """向量化查询；远端 Embedding 故障时退化为零向量（仅 BM25 生效）。"""
         try:

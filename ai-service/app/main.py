@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from app.agent.java_client import JavaToolClient
 from app.agent.orchestrator import Orchestrator
 from app.agent.tools import ToolRegistry, build_default_registry
+from app.cache.semantic import SemanticCache
 from app.config import Settings, get_settings
 from app.eval.runner import EvalRunner
 from app.forecast.registry import ModelRegistry
@@ -85,6 +86,7 @@ class ServiceContainer:
     tool_registry: ToolRegistry
     java_client: JavaToolClient
     orchestrator: Orchestrator
+    cache: SemanticCache
     model_registry: ModelRegistry
     summarizer: SummarizationService
     eval_runner: EvalRunner
@@ -132,6 +134,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
     tool_registry = build_default_registry()
     java_client = JavaToolClient(settings)
+    semantic_cache = SemanticCache(settings)
     orchestrator = Orchestrator(
         settings=settings,
         provider=provider,
@@ -139,6 +142,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         retriever=retriever,
         registry=tool_registry,
         java_client=java_client,
+        cache=semantic_cache,
     )
 
     model_registry = ModelRegistry(settings)
@@ -155,6 +159,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         tool_registry=tool_registry,
         java_client=java_client,
         orchestrator=orchestrator,
+        cache=semantic_cache,
         model_registry=model_registry,
         summarizer=summarizer,
         eval_runner=eval_runner,
@@ -302,6 +307,16 @@ def _register_routes(app: FastAPI) -> None:
             media_type="text/event-stream; charset=utf-8",
             headers=_SSE_HEADERS,
         )
+
+    @app.get("/v1/cache/stats", response_model=dict[str, Any], summary="语义缓存统计")
+    async def cache_stats(request: Request) -> dict[str, Any]:
+        return await _container(request).cache.stats()
+
+    @app.delete("/v1/cache", response_model=dict[str, Any], summary="清空语义缓存")
+    async def cache_clear(request: Request) -> dict[str, Any]:
+        removed = await _container(request).cache.clear()
+        log_event(logger, "cache.cleared", removed=removed)
+        return {"removed": removed}
 
     @app.post("/v1/rag/search", response_model=list[RagHit], summary="知识库检索")
     async def rag_search(payload: RagSearchRequest, request: Request) -> list[RagHit]:

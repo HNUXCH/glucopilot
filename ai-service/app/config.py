@@ -84,6 +84,18 @@ class Settings(BaseSettings):
     rag_top_k: int = Field(default=5, ge=1, le=20)
     rag_candidate_k: int = Field(default=30, ge=5, le=200)
     rag_rrf_k: int = Field(default=60, ge=1, le=1000)
+
+    # ---------------- 语义缓存 ----------------
+    # 只缓存「不调用业务工具」的知识类回答：带患者数据的回答会随时间变化，
+    # 缓存它等于给出过期建议，这是硬约束，不是可调参数。
+    semantic_cache_enabled: bool = True
+    # 相似度阈值。实测数据（hash_tfidf）：同义改写 0.78~0.85，无关问题 0.46~0.66，
+    # 所以 0.80 是有区分度的位置。接入真实 embedding 后向量空间更稠密，可上调到 0.90+。
+    semantic_cache_threshold: float = Field(default=0.80, ge=0.5, le=0.999)
+    semantic_cache_ttl_seconds: int = Field(default=86400, ge=60)
+    semantic_cache_max_entries: int = Field(default=512, ge=8)
+    # 太短的回答（拒答文案、报错）没有复用价值
+    semantic_cache_min_answer_chars: int = Field(default=40, ge=0)
     rag_min_score: float = Field(default=0.0, ge=0.0, le=1.0)
 
     # ---------------- Java 业务中台 ----------------

@@ -42,6 +42,7 @@ from app.llm.base import (
     estimate_tokens,
 )
 from app.observability import get_trace_id, log_event
+from app.cache.semantic import SemanticCache
 from app.rag.retriever import Retriever, RetrievedChunk, category_hints
 from app.schemas import (
     ChatRequest,
@@ -111,12 +112,25 @@ class _RunState:
     model: str = "template-composer"
     finish_reason: str = "stop"
     degraded: bool = False
+    cache_hit: bool = False
+    cache_similarity: float | None = None
     answer_parts: list[str] = field(default_factory=list)
 
     @property
     def answer(self) -> str:
         """当前已生成的完整回答。"""
         return "".join(self.answer_parts)
+
+
+#: 这些工具的结果随时间变化，用到它们的回答不能进缓存
+_TIME_VARYING_TOOLS = frozenset(
+    {
+        "get_glucose_summary",
+        "get_recent_readings",
+        "get_recent_alerts",
+        "create_glucose_reminder",
+    }
+)
 
 
 class Orchestrator:
@@ -131,6 +145,7 @@ class Orchestrator:
         retriever: Retriever,
         registry: ToolRegistry,
         java_client: JavaToolGateway,
+        cache: SemanticCache | None = None,
     ) -> None:
         self._settings = settings
         self._provider = provider
@@ -138,6 +153,7 @@ class Orchestrator:
         self._retriever = retriever
         self._registry = registry
         self._java = java_client
+        self._cache = cache
 
     # ------------------------------------------------------------------
     # 主流程
@@ -215,6 +231,49 @@ class Orchestrator:
 
             # ---------------- 2. 工具规划 ----------------
             plan = self._rule_plan(request, intent_result, hits, enable_tools=enable_tools)
+            # ---------------- 2.5 语义缓存（在 LLM 规划之前，命中就不必再调模型） ----------------
+            # 允许缓存：只排掉「随时间变化」的患者数据工具（血糖汇总/读数/预警/提醒）。
+            # get_patient_profile 是个性化的但相对稳定，配合 scope（患者 ID）可以安全复用。
+            cache_eligible = (
+                self._cache is not None
+                and not any(item.name in _TIME_VARYING_TOOLS for item in plan)
+                and intent not in (Intent.OFF_TOPIC, Intent.EMERGENCY)
+                and not intent_result.is_greeting
+            )
+            cache_scope = f"p{request.patient_id}" if request.patient_id else "anon"
+            cache_top_doc = citations[0].doc_id if citations else ""
+            cache_embedding = None
+            if cache_eligible:
+                cache_embedding = await asyncio.to_thread(self._retriever.embed, request.message)
+                lookup = await self._cache.lookup(
+                    request.message,
+                    cache_embedding,
+                    scope=cache_scope,
+                    intent=intent.value,
+                    top_doc=cache_top_doc,
+                )
+                if lookup is not None:
+                    async for cached_event in self._serve_from_cache(lookup, state):
+                        yield cached_event
+                    state.finish_reason = "stop"
+                    hit_latency = round((time.perf_counter() - started) * 1000, 2)
+                    log_event(
+                        logger,
+                        "chat.completed",
+                        session_id=session_id,
+                        message_id=message_id,
+                        intent=intent.value,
+                        provider="cache",
+                        degraded=False,
+                        finish_reason="stop",
+                        answer_chars=len(state.answer),
+                        latency_ms=hit_latency,
+                        cache_hit=True,
+                    )
+                    yield self._done_event(state, hit_latency)
+                    return
+
+
             if (
                 enable_tools
                 and self._provider.supports_llm
@@ -268,6 +327,33 @@ class Orchestrator:
                 text = prefix + suffix
                 state.answer_parts.append(text)
                 yield AgentEvent("delta", DeltaPayload(text=text).model_dump(by_alias=True))
+
+            # ---------------- 6. 写入语义缓存 ----------------
+            # 只缓存真实生成的成功回答：降级模板（mock/fallback）内容质量不稳定，不入缓存。
+            if (
+                cache_eligible
+                and cache_embedding is not None
+                and not state.degraded
+                and state.provider != "mock"
+            ):
+                await self._cache.put(
+                    request.message,
+                    cache_embedding,
+                    state.answer,
+                    citations=[
+                        CitationPayload(
+                            doc_id=chunk.doc_id,
+                            title=chunk.title,
+                            score=chunk.score,
+                            snippet=chunk.snippet,
+                        ).model_dump(by_alias=True)
+                        for chunk in citations
+                    ],
+                    intent=intent.value,
+                    provider=state.provider,
+                    scope=cache_scope,
+                    top_doc=cache_top_doc,
+                )
         except asyncio.CancelledError:
             log_event(logger, "chat.cancelled", level=logging.INFO, session_id=session_id)
             raise
@@ -301,7 +387,16 @@ class Orchestrator:
             latency_ms=latency_ms,
         )
 
-        yield AgentEvent(
+        yield self._done_event(state, latency_ms)
+
+    # ------------------------------------------------------------------
+    # 工具规划
+    # ------------------------------------------------------------------
+    def _done_event(self, state: "_RunState", latency_ms: float) -> AgentEvent:
+        """构造 done 事件。命中与未命中两条路径都走这里，避免字段漏发。"""
+        if state.completion_tokens <= 0:
+            state.completion_tokens = estimate_tokens(state.answer)
+        return AgentEvent(
             "done",
             DonePayload(
                 prompt_tokens=state.prompt_tokens,
@@ -311,12 +406,40 @@ class Orchestrator:
                 model=state.model,
                 finish_reason=state.finish_reason,  # type: ignore[arg-type]
                 degraded=state.degraded,
+                cache_hit=state.cache_hit,
+                cache_similarity=state.cache_similarity,
             ).model_dump(by_alias=True),
         )
 
-    # ------------------------------------------------------------------
-    # 工具规划
-    # ------------------------------------------------------------------
+    async def _serve_from_cache(
+        self, lookup, state: "_RunState"
+    ) -> AsyncIterator[AgentEvent]:
+        """命中缓存：按同样的 SSE 事件顺序回放，客户端无感知。"""
+        entry = lookup.entry
+        state.provider = "cache"
+        state.model = entry.provider or "cache"
+        state.degraded = False
+        state.cache_hit = True
+        state.cache_similarity = lookup.similarity
+
+        for citation in entry.citations:
+            yield AgentEvent("citation", citation)
+
+        # 分块回放，前端仍然是"逐字出现"而不是一次性糊上去
+        text = entry.answer
+        for index in range(0, len(text), 24):
+            piece = text[index : index + 24]
+            state.answer_parts.append(piece)
+            yield AgentEvent("delta", DeltaPayload(text=piece).model_dump(by_alias=True))
+
+        log_event(
+            logger,
+            "cache.replay",
+            cached_question=entry.question[:40],
+            similarity=lookup.similarity,
+            answer_chars=len(text),
+        )
+
     def _rule_plan(
         self,
         request: ChatRequest,

@@ -324,6 +324,8 @@ class DonePayload(ApiModel):
     model: str = ""
     finish_reason: Literal["stop", "length", "error", "fallback"] = "stop"
     degraded: bool = Field(default=False, description="真实 LLM 失败后是否回落到 mock")
+    cache_hit: bool = Field(default=False, description="本轮是否命中语义缓存")
+    cache_similarity: float | None = Field(default=None, description="命中时的相似度")
 
 
 # ---------------------------------------------------------------------------
