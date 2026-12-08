@@ -481,6 +481,10 @@ export interface ChatMessage {
   degraded?: boolean
   provider?: string
   latencyMs?: number
+  /** 服务端落库后的消息 ID，反馈接口需要它 */
+  messageId?: number
+  /** 已提交的反馈：1 有用 / -1 没用 */
+  feedback?: 1 | -1
 }
 
 export interface WeekdayOption {

@@ -8,7 +8,7 @@ import {
   watch
 } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
-import { deleteConversation } from '@/api/ai'
+import { deleteConversation, submitFeedback } from '@/api/ai'
 import { createClientMsgId, useSse } from '@/composables/useSse'
 import type { AiIntent, ChatMessage } from '@/types'
 import { formatPercent, formatTime } from '@/utils/format'
@@ -386,6 +386,53 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(scrollFrame)
   sse.abort()
 })
+
+/** 点踩原因选项（与后端枚举保持一致） */
+const FEEDBACK_REASONS = [
+  { value: 'NOT_RELEVANT', label: '答非所问' },
+  { value: 'WRONG_FACT', label: '事实错误' },
+  { value: 'TOO_LONG', label: '太啰嗦' },
+  { value: 'UNSAFE', label: '建议有风险' },
+  { value: 'OTHER', label: '其他' }
+]
+
+const reasonVisible = ref(false)
+const pendingMessage = ref<ChatMessage | null>(null)
+
+async function sendFeedback(message: ChatMessage, rating: 1 | -1, reason?: string): Promise<void> {
+  if (!message.messageId) {
+    showToast({ message: '这条回答还没保存完成，请稍后再试', position: 'bottom' })
+    return
+  }
+  try {
+    await submitFeedback(message.messageId, rating, reason)
+    message.feedback = rating
+    showToast({
+      message: rating === 1 ? '感谢反馈' : '已记录，我们会持续优化',
+      position: 'bottom'
+    })
+  } catch {
+    showToast({ message: '提交失败，请稍后重试', position: 'bottom' })
+  }
+}
+
+function onThumbUp(message: ChatMessage): void {
+  void sendFeedback(message, 1)
+}
+
+function onThumbDown(message: ChatMessage): void {
+  pendingMessage.value = message
+  reasonVisible.value = true
+}
+
+function pickReason(action: { value: string; name: string }): void {
+  reasonVisible.value = false
+  if (pendingMessage.value) {
+    void sendFeedback(pendingMessage.value, -1, action.value)
+  }
+  pendingMessage.value = null
+}
+
 </script>
 
 <template>
@@ -561,6 +608,26 @@ onBeforeUnmount(() => {
                   </ul>
                 </div>
 
+                <div v-if="!message.streaming && message.messageId" class="feedback-bar">
+                  <span class="feedback-bar__label">这个回答有帮助吗？</span>
+                  <button
+                    type="button"
+                    class="feedback-btn"
+                    :class="{ 'is-active': message.feedback === 1 }"
+                    @click="onThumbUp(message)"
+                  >
+                    <van-icon name="good-job-o" size="14" /> 有用
+                  </button>
+                  <button
+                    type="button"
+                    class="feedback-btn"
+                    :class="{ 'is-active': message.feedback === -1 }"
+                    @click="onThumbDown(message)"
+                  >
+                    <van-icon name="good-job" size="14" /> 没用
+                  </button>
+                </div>
+
                 <div v-if="message.degraded" class="degraded-note">
                   <van-icon name="info-o" size="12" />
                   本次由本地规则生成，建议结合医生意见
@@ -625,6 +692,15 @@ onBeforeUnmount(() => {
       <p class="composer__tip">AI 建议仅供参考，紧急情况请及时就医</p>
     </div>
   </div>
+
+    <van-action-sheet
+      v-model:show="reasonVisible"
+      title="哪里不合适？"
+      :actions="FEEDBACK_REASONS.map((item) => ({ name: item.label, value: item.value }))"
+      cancel-text="取消"
+      close-on-click-action
+      @select="pickReason"
+    />
 </template>
 
 <style scoped lang="scss">
@@ -1325,4 +1401,40 @@ onBeforeUnmount(() => {
   text-align: center;
   letter-spacing: 0.2px;
 }
+
+.feedback-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(18, 181, 165, 0.18);
+  font-size: 12px;
+  color: #8aa0a8;
+}
+
+.feedback-bar__label {
+  flex: 1;
+}
+
+.feedback-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 10px;
+  border: 1px solid rgba(18, 181, 165, 0.24);
+  border-radius: 999px;
+  background: #fff;
+  color: #5c7a83;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.feedback-btn.is-active {
+  border-color: #12b5a5;
+  color: #0e9487;
+  background: rgba(18, 181, 165, 0.1);
+}
+
 </style>
