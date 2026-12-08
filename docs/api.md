@@ -166,6 +166,21 @@ records: `{ "id":1,"changeAmount":10,"balanceAfter":320,"eventType":"RECORD_GLUC
 
 ---
 
+### 命中语义缓存时的差异
+
+`done` 事件会多两个字段，其余事件序列不变（前端无需改动）：
+
+```json
+{ "provider": "cache", "cacheHit": true, "cacheSimilarity": 0.83, "latencyMs": 22.1 }
+```
+
+### 缓存运维接口（AI 服务内部）
+
+- `GET /v1/cache/stats` → `{ enabled, entries, lookups, hits, hit_rate, threshold, ttl_seconds }`
+- `DELETE /v1/cache` → `{ removed: 12 }`
+
+> 这两个接口挂在 Python 服务上，仅供内网/运维使用，不经 Java 网关对外暴露。
+
 ## 7. 患者端 — AI 健康顾问（SSE）
 
 ### POST `/ai/chat` — `Content-Type: text/event-stream`
