@@ -217,6 +217,8 @@ public class AiChatService {
         AtomicInteger completionTokens = new AtomicInteger(0);
         AtomicReference<String> provider = new AtomicReference<>("unknown");
         AtomicReference<String> model = new AtomicReference<>(null);
+        AtomicBoolean cacheHit = new AtomicBoolean(false);
+        AtomicReference<Double> cacheSimilarity = new AtomicReference<>();
         AtomicReference<String> intent = new AtomicReference<>(null);
         AtomicReference<String> finishReason = new AtomicReference<>("stop");
         AtomicLong firstTokenAt = new AtomicLong(0);
@@ -279,6 +281,12 @@ public class AiChatService {
                         }
                         if (data.hasNonNull("finishReason")) {
                             finishReason.set(data.path("finishReason").asText());
+                        }
+                        if (data.path("cacheHit").asBoolean(false)) {
+                            cacheHit.set(true);
+                        }
+                        if (data.hasNonNull("cacheSimilarity")) {
+                            cacheSimilarity.set(data.path("cacheSimilarity").asDouble());
                         }
                     }
                     case "error" -> {
@@ -361,6 +369,10 @@ public class AiChatService {
         done.put("firstTokenMs", ttft);
         done.put("provider", provider.get());
         done.put("degraded", degraded);
+        done.put("cacheHit", cacheHit.get());
+        if (cacheSimilarity.get() != null) {
+            done.put("cacheSimilarity", cacheSimilarity.get());
+        }
         session.emit("done", done);
         session.complete();
 
