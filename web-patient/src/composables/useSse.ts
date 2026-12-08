@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { showToast } from 'vant'
 import router from '@/router'
 import { API_BASE_URL, clearToken, getToken } from '@/api/http'
+import { parseSseBlock, splitSseBuffer } from '@/utils/sse'
 import type {
   AiChatPayload,
   AiCitationEvent,
@@ -77,32 +78,10 @@ export function useSse() {
     }
   }
 
-  function parseEventBlock(block: string): { event: string; data: string } | null {
-    let event = 'message'
-    const dataLines: string[] = []
-
-    for (const rawLine of block.split('\n')) {
-      if (!rawLine || rawLine.startsWith(':')) continue
-      const colon = rawLine.indexOf(':')
-      const field = colon === -1 ? rawLine : rawLine.slice(0, colon)
-      let value = colon === -1 ? '' : rawLine.slice(colon + 1)
-      if (value.startsWith(' ')) value = value.slice(1)
-
-      if (field === 'event') {
-        event = value.trim()
-      } else if (field === 'data') {
-        dataLines.push(value)
-      }
-    }
-
-    if (dataLines.length === 0) return null
-    // SSE 规范：多行 data 以换行拼接
-    return { event, data: dataLines.join('\n') }
-  }
 
   /** 返回 true 表示收到终止事件 done */
   function dispatchBlock(block: string, handlers: AiSseHandlers): boolean {
-    const parsed = parseEventBlock(block)
+    const parsed = parseSseBlock(block)
     if (!parsed) return false
 
     let payload: unknown
@@ -255,25 +234,23 @@ export function useSse() {
         if (done) break
 
         buffer += decoder.decode(value, { stream: true })
-        buffer = buffer.replace(/\r\n/g, '\n')
-
-        let boundary = buffer.indexOf('\n\n')
-        while (boundary !== -1) {
-          const block = buffer.slice(0, boundary)
-          buffer = buffer.slice(boundary + 2)
+        // 切帧与 CRLF 归一化统一交给纯函数，便于单测
+        const { blocks, rest } = splitSseBuffer(buffer)
+        buffer = rest
+        for (const block of blocks) {
           if (dispatchBlock(block, handlers)) {
             terminalReceived = true
             break outer
           }
-          boundary = buffer.indexOf('\n\n')
         }
       }
 
       if (!terminalReceived) {
         buffer += decoder.decode()
-        buffer = buffer.replace(/\r\n/g, '\n')
-        if (buffer.trim()) {
-          dispatchBlock(buffer, handlers)
+        const tail = splitSseBuffer(buffer)
+        const pending = tail.rest.trim() ? [...tail.blocks, tail.rest] : tail.blocks
+        for (const block of pending) {
+          dispatchBlock(block, handlers)
         }
       } else {
         try {
