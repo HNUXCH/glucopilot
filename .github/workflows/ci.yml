@@ -133,7 +133,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # Node 22 才原生支持 .ts 文件的类型剥离，前端单测直接跑 TS 源码
+          node-version: '22'
           cache: pnpm
           cache-dependency-path: web-patient/pnpm-lock.yaml
 
@@ -144,6 +145,10 @@ jobs:
       - name: Type check
         working-directory: web-patient
         run: pnpm typecheck
+
+      - name: Unit test
+        working-directory: web-patient
+        run: pnpm test
 
       - name: Build
         working-directory: web-patient
