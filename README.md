@@ -410,7 +410,7 @@ suger-health/
 │   └── app/knowledge/          # 12 篇中文糖尿病医学知识
 ├── web-patient/                # 患者端 H5（Vue3 + Vant，15 个页面）
 ├── web-admin/                  # 运营端（Vue3 + Element Plus）
-├── scripts/                    # 启动、冒烟、压测脚本
+├── scripts/                    # 启动、冒烟、压测、上传与异步审核验证脚本
 ├── docs/                       # 架构、AI 对话、性能、API 契约
 └── resume/                     # 简历文案与面试手册
 ```
@@ -426,11 +426,33 @@ suger-health/
 | [docs/ai-conversation.md](docs/ai-conversation.md) | **AI 对话管理深度解析**（上下文压缩、幂等、审计、降级） |
 | [docs/performance.md](docs/performance.md) | **高并发设计与压测报告**（含踩坑复盘） |
 | [docs/deployment.md](docs/deployment.md) | 本地一键启动、单机部署（systemd + Nginx）、可观测性 |
+| [docs/interview-notes.md](docs/interview-notes.md) | **23 问项目面试笔记**（来源/架构/数据库/AI/并发/难题/反思） |
 | [resume/README.md](resume/README.md) | **简历项目描述 + 面试问答手册** |
 
 ---
 
-## 九、已知限制
+## 九、后续规划
+
+能力链路已经完整，后续**只在这三个方向继续投入**（其余方向边际收益低，暂缓）：
+
+### 1. AI 对话
+- **语义缓存**：相似问题命中历史回答，预计省 20%~30% 模型调用
+- **多模型路由**：按成本/延迟在 DeepSeek 与备用模型间切换，并做 provider 维度配额
+- **反馈闭环**：👍/👎 落库进 badcase 池，自动补充进 golden set
+
+### 2. Agent 工具
+- **LLM 规划常态化**：当前默认规则规划器兜底，把 function-calling 模式做成可灰度的一等路径
+- **工具结果复用**：同一会话内缓存血糖汇总，避免每轮重复回调 Java
+- **多步推理可视化**：运营端已展示工具链，可升级为带耗时的时序视图
+
+### 3. 高并发
+- **限流下沉 Redis**：`StreamGuard` 目前是 JVM 内信号量，多实例会失效
+- **自适应参数**：按 P95 首字延迟动态调整线程池与闸门阈值
+- **慢客户端背压**：SSE 消费过慢时主动降级或断开，避免占用工作线程
+
+---
+
+## 十、已知限制
 
 - 演示数据为算法合成（`GlucoseSeriesGenerator`），符合临床趋势但非真实患者数据
 - 微信小程序登录简化为 openId 直登，生产需接入 `code2session`

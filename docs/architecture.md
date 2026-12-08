@@ -42,6 +42,10 @@ patient  device     glucose   community   reward
                   └──────────────────────┘
 ```
 
+**`file` 是被依赖的叶子模块**：它只依赖 `common`（安全上下文、错误码），
+提供上传与读取能力；`community` 在发帖时引用图片地址，并在入库前校验地址来源，
+避免把外链/追踪像素写进帖子。
+
 **跨领域解耦用领域事件**：记录血糖是高频操作，不应该同步调用预警、积分两个模块。
 `GlucoseService` 只负责落库并 `publishEvent`，`GlucoseAlertListener`（预警）与
 `PointsService`（积分）各自 `@EventListener` 消费。后续要换成 RocketMQ 只是把
@@ -102,6 +106,20 @@ Java 侧的 `AiClient` 只依赖 SSE 契约，换模型供应商时业务代码�
 患者与运营人员的生命周期、权限模型、登录方式完全不同（患者走小程序 openId，
 运营走账号密码 + 锁定策略）。用 `typ` claim 区分两套 token，
 `SecurityConfig` 按 URL 前缀隔离，避免"一个 token 通吃"的风险。
+
+### ADR-6：内容审核异步化 + 补偿扫描
+
+审核要调模型（单次最长 3s），不应该出现在发帖请求路径上。改成
+`INSERT(PENDING)` → `publishEvent` → 立即返回，监听器用 `@TransactionalEventListener(AFTER_COMMIT)`
++ 独立线程池消费。
+
+为什么不是普通 `@EventListener`：它在事务提交前触发，事务回滚时审核线程可能处理一条不存在的帖子。
+
+为什么线程池用 `AbortPolicy`：`CallerRunsPolicy` 会把任务顶回调用线程，等于悄悄退化成同步。
+
+可靠性的代价是"可能丢"：线程池拒绝、进程重启、模型超时都会让帖子卡在 PENDING。
+因此配 `ModerationSweeper` 定时扫描（60s 一次、2 分钟阈值、单批 20 条）重新送审，
+审核方法内部先校验状态再更新，保证重复执行安全。
 
 ## 5. 安全设计
 

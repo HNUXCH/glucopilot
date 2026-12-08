@@ -5,7 +5,7 @@
 >
 > **代码仓库**：<https://github.com/HNUXCH/glucopilot>
 > **CI 状态**：[![CI](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml)
-> （后端 21 个测试 + Python 50 个测试 + 两个前端 typecheck/build，每次 push 自动运行）
+> （后端 30 + Python 50 + 前端 20 个测试，加两个前端 typecheck/build，每次 push 自动运行）
 
 ---
 
@@ -293,7 +293,7 @@ SSE + 异步 + 安全框架三者叠加会出现单测和手工点点点都发�
 ## 五、投递前 Checklist
 
 - [ ] `git clone` 后按 README 三步能跑起来（**自己先在一台干净机器上验证一遍**）
-- [ ] 把 `deploy/.env.example` 里的密钥全部换掉，仓库里不留真实 Key
+- [x] 默认密钥改为显式 dev 占位符；生产 profile 缺 `APP_JWT_SECRET` / `APP_INTERNAL_TOKEN` 直接启动失败
 - [ ] 录一段 60~90 秒的演示 GIF 放在 README 顶部（面试官大概率不会自己跑）
 - [ ] 准备在线 Demo（可选，但很加分）
 - [ ] 简历里所有数字都能在项目里找到出处（本文档的数据都能复现）
