@@ -127,7 +127,14 @@
 
 ### GET `/community/posts/{id}` → 同结构 + `viewCount`
 ### POST `/community/posts` `{ "title":"...", "content":"...", "topic":"饮食", "images":[] }`
-→ `{ "id":10, "status":"PUBLISHED|PENDING", "auditReason":null }`
+→ `{ "id":10, "status":"PENDING", "auditReason":"内容已提交，审核中" }`
+
+> **审核是异步的**：接口只做「落库为 PENDING + 投递事件」就返回（实测 P50 15ms），
+> 审核在独立线程池里完成，通常几十毫秒后状态变为 `PUBLISHED` / `REJECTED`。
+> 因此返回值里的 `status` **恒为 PENDING**，不要用它判断审核结论。
+>
+> 前端拿结论的方式：轮询 `GET /community/posts/{id}`（作者可见自己的非公开帖），
+> 或直接刷新列表。审核若因异常未完成，`ModerationSweeper` 会在 2 分钟后重新送审。
 ### POST `/community/posts/{id}/like` → `{ "liked":true, "likeCount":13 }`
 ### GET `/community/posts/{id}/comments?page&size`
 ### POST `/community/posts/{id}/comments` `{ "content":"...", "parentId":0 }`

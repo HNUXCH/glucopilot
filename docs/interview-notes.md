@@ -52,6 +52,7 @@
 - [Q19. 测试和 CI 怎么做的？](#q19)
 - [Q20. 这个项目最大的不足是什么？如果重做一次你会怎么改？](#q20)
 - [Q21. 图片上传这种「小功能」，你做了哪些工程考虑？](#q21)
+- [Q22. 为什么把内容审核改成异步？异步之后怎么保证不丢消息？](#q22)
 
 ---
 
@@ -1069,7 +1070,7 @@ score = 1 / rank(第一条命中文档)
 
 ### Q19. 测试和 CI 怎么做的？
 
-**一句话**：**Java 26 个单测 + Python 50 个单测 + 54 项接口冒烟 + 4 job 的 GitHub Actions**，
+**一句话**：**Java 30 个单测 + Python 50 个单测 + 54 项接口冒烟 + 4 job 的 GitHub Actions**，
 每次 push 自动跑。
 
 **测试分层**
@@ -1089,7 +1090,7 @@ score = 1 / rank(第一条命中文档)
 **CI 四个 job**
 
 ```yaml
-backend:   mvn -B -ntp verify        # 26 个测试 + 打包
+backend:   mvn -B -ntp verify        # 30 个测试 + 打包
 ai:        pytest tests -q + 起服务打 /health
 web-admin: pnpm install --frozen-lockfile && typecheck && build
 web-patient: 同上
@@ -1227,6 +1228,93 @@ web-patient: 同上
 
 ---
 
+<a id="q22"></a>
+
+### Q22. 为什么把内容审核改成异步？异步之后怎么保证不丢消息？
+
+**一句话**：审核是"用户不关心、但会阻塞发布"的操作——它不该出现在请求路径上；
+异步的代价是可能丢，所以要配一个**幂等的补偿扫描**。
+
+**改之前**
+
+```
+POST /community/posts → INSERT(PENDING) → 调审核 → UPDATE(状态) → 返回
+接口耗时 = 审核耗时
+```
+
+本地规则审核只要 1~3ms，看起来没事。但审核有两层：规则 + 模型。
+模型层开启后单次最长 **3 秒**（`MODEL_TIMEOUT_MS = 3000`），用户点完发布要干等 3 秒，
+而且模型服务抖动会直接变成发布失败。
+
+**改之后**
+
+```
+POST → INSERT(PENDING) → publishEvent → 立刻返回（实测 P50 15ms）
+                              │
+                  事务提交后（AFTER_COMMIT）
+                              ▼
+                 moderationExecutor 异步审核 → PUBLISHED / REJECTED
+```
+
+**三个关键决策**
+
+| 决策 | 选择 | 理由 |
+|---|---|---|
+| 监听时机 | `@TransactionalEventListener(AFTER_COMMIT)` | 普通 `@EventListener` 在提交**前**触发，事务回滚时审核线程可能已在处理一条不存在的帖子 |
+| 拒绝策略 | `AbortPolicy` | `CallerRunsPolicy` 会把任务顶回调用线程，等于悄悄退化成同步 |
+| 可靠性 | `ModerationSweeper` 兜底 | 线程池拒绝、进程重启、模型超时都会让帖子卡在 PENDING |
+
+**补偿扫描怎么做的**
+
+```java
+@Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
+public void sweep() {
+    // 只捞「超过 2 分钟仍是 PENDING」的，每批 20 条
+    List<Post> stale = postMapper.selectList(wrapper
+        .eq(Post::getStatus, "PENDING")
+        .lt(Post::getCreatedAt, now.minusMinutes(2))
+        .last("LIMIT 20"));
+    stale.forEach(p -> postService.auditPendingPost(p.getId()));
+}
+```
+
+`auditPendingPost` 第一行就校验状态，**非 PENDING 直接返回**，所以：
+重复扫描安全、并发审核安全、人工已处理过的帖子不会被覆盖。
+
+回写状态时用条件更新，进一步防止两个线程同时审核同一条：
+
+```java
+postMapper.update(patch, wrapper.eq(Post::getId, id).eq(Post::getStatus, "PENDING"));
+// 影响行数为 0 说明别人已经处理过，直接返回
+```
+
+**实测**
+
+| 指标 | 值 |
+|---|---|
+| 发帖接口 | P50 15ms · avg 22ms · P95 99ms |
+| 审核实际耗时（本地规则） | 1~3ms |
+| 审核生效时延 | 17~54ms（轮询详情观测） |
+| 补偿扫描 | 60s 一次，2min 阈值，单批 20 条 |
+| 单测 | `ModerationSweeperTest` 4 个用例（重扫 / 空转 / 单条失败不影响其余 / 每条只审一次） |
+
+**诚实说明**：本地规则审核本来就只有 1~3ms，所以这个演示环境里"接口变快"并不明显。
+异步化的真正价值是**审核耗时不再进入请求路径**——模型层一旦开启（最长 3s），
+发帖接口的 P50 依然是 15ms 量级。
+
+**可能的追问**
+
+- *「为什么不用 Kafka/RocketMQ？」* → 当前是单实例、单消费者，引入 MQ 只是把
+  `ApplicationEvent` 换成一次网络往返，运维成本反而更高。真要多实例/高吞吐再换，
+  而且换的时候业务方法不用改——只替换发布方和监听方。
+- *「消息丢了怎么办？」* → 事件是进程内的，进程挂了确实会丢；所以不承诺"必达"，
+  而是用**状态机 + 定时补偿**保证最终一致：只要帖子还在 PENDING，扫到就会重审。
+- *「会不会重复审核？」* → 会，但方法是幂等的（先查状态 + 条件更新），重复执行无副作用。
+- *「积分什么时候发？」* → 审核通过后才发，且仍在事务外（`afterCommit`），
+  记账失败不会回滚发帖。
+
+---
+
 ## 附录：一页纸速查
 
 | 主题 | 关键数字 |
@@ -1239,8 +1327,9 @@ web-patient: 同上
 | 性能 | REST 789 QPS / P99 115ms · SSE 64 并发 100% |
 | AI 扩展 | 1 worker 98 QPS → 4 worker 292 QPS（P95 673→308ms） |
 | 评测 | 80 条 · Recall@5 0.9848 · MRR 0.8952 · 拒答 1.0 · 工具 1.0 |
-| 测试 | Java 26 · Python 50 · 冒烟 54 · 上传 e2e 11 · CI 4 job |
+| 测试 | Java 30 · Python 50 · 冒烟 54 · 上传 e2e 11 · CI 4 job |
 | 上传 | ≤5MB · ≤4000 万像素 · 仅 JPG/PNG · 单帖 ≤9 张 · SHA-256 去重 |
+| 审核 | 异步（threadpool 2/4/200）· 发帖 P50 15ms · 补偿扫描 60s/2min/20 条 |
 | 延迟 | 真实模型首字 1.16–1.52s · 完整回答 2.46–3.18s |
 
 ---
