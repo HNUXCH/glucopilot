@@ -235,9 +235,18 @@ cd web-patient && pnpm install && pnpm dev    # http://localhost:5174
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1        # 54 项接口冒烟
+node scripts/test-upload.mjs                                      # 图片上传链路 11 项
+node scripts/test-async-audit.mjs                                 # 异步审核耗时对比
 node scripts/loadtest.mjs --scenario api --concurrency 32 --requests 640
 node scripts/loadtest.mjs --scenario ai  --users 64 --concurrency 64 --requests 256
+
+cd web-patient && pnpm test                                       # 20 个前端单测（node:test）
 ```
+
+> 前端单测刻意没用 vitest：这个项目只需要测几个纯函数，
+> Node 22 自带的 
+ode --test 支持直接跑 TS（类型剥离），
+> 省掉一个 40MB 的依赖树，CI 里也就多一条命令。
 
 ---
 

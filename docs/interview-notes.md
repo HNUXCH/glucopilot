@@ -53,6 +53,7 @@
 - [Q20. 这个项目最大的不足是什么？如果重做一次你会怎么改？](#q20)
 - [Q21. 图片上传这种「小功能」，你做了哪些工程考虑？](#q21)
 - [Q22. 为什么把内容审核改成异步？异步之后怎么保证不丢消息？](#q22)
+- [Q23. 前端测试为什么没用 vitest？你测了什么？](#q23)
 
 ---
 
@@ -1070,7 +1071,7 @@ score = 1 / rank(第一条命中文档)
 
 ### Q19. 测试和 CI 怎么做的？
 
-**一句话**：**Java 30 个单测 + Python 50 个单测 + 54 项接口冒烟 + 4 job 的 GitHub Actions**，
+**一句话**：**Java 30 + Python 50 + 前端 20 个单测 + 54 项接口冒烟 + 4 job 的 GitHub Actions**，
 每次 push 自动跑。
 
 **测试分层**
@@ -1315,6 +1316,82 @@ postMapper.update(patch, wrapper.eq(Post::getId, id).eq(Post::getStatus, "PENDIN
 
 ---
 
+<a id="q23"></a>
+
+### Q23. 前端测试为什么没用 vitest？你测了什么？
+
+**一句话**：这个项目只需要测几个纯函数，**Node 22 内置的 `node --test` 能直接跑 TS**，
+为这点需求引一整套 vitest 依赖不划算。
+
+**为什么不用 vitest**
+
+| 维度 | vitest | `node --test` |
+|---|---|---|
+| 安装体积 | 约 40MB 依赖树（vite 已在，但还要 v0、@vitest/* 等） | 0 |
+| 配置 | 要有 vitest.config + jsdom/happy-dom | 无 |
+| 能测什么 | 组件、DOM、快照 | 纯函数、纯逻辑 |
+| TS 支持 | 需要 transform | Node 22 原生类型剥离 |
+
+我这个项目要测的恰好**都是纯函数**（解析、分级、换算），没有组件渲染逻辑，
+所以与其装 vitest + jsdom 再配一遍，不如用内置能力。
+
+**测了什么**
+
+| 文件 | 用例数 | 覆盖的坑 |
+|---|---|---|
+| `src/utils/sse.test.ts` | 9 | 多行 data 拼接、CRLF 归一、心跳注释帧、冒号后只去一个空格、帧跨 chunk 切割 |
+| `src/utils/glucose.test.ts` | 11 | 等级边界（3.9 / 10.0 / 13.9）、自定义目标区间、NaN 兜底、mg/dL 往返换算、进度条夹取 |
+
+**为什么偏偏测这两块**
+
+1. **SSE 解析**：这是"服务端流式输出"和"前端渲染"之间唯一的契约。
+   写错的症状是**偶发丢字**或**最后一段丢失**，浏览器里极难复现——
+   而这正是最适合用纯函数 + 边界用例覆盖的地方。
+2. **血糖分级**：这是业务规则，改一次阈值就可能全线错判，
+   而且错误不会抛异常，只会安静地显示错颜色。
+
+**为此做的小重构**
+
+把 `useSse` 里内联的 `parseEventBlock` 和切帧逻辑抽到 `src/utils/sse.ts`：
+
+```ts
+export function parseSseBlock(block: string): SseEvent | null
+export function splitSseBuffer(buffer: string): { blocks: string[]; rest: string }
+```
+
+抽完之后 `useSse` 的读取循环变成：
+
+```ts
+buffer += decoder.decode(value, { stream: true })
+const { blocks, rest } = splitSseBuffer(buffer)
+buffer = rest
+for (const block of blocks) { if (dispatchBlock(block, handlers)) break outer }
+```
+
+**代价与弯路**
+
+- 沙箱里 `node --test` 默认会为每个测试文件 spawn 子进程，被安全策略拦下；
+  本地要用 `--test-isolation=none` 才跑得起来，CI 的 Linux 环境不受影响。
+- tsconfig 要加 `allowImportingTsExtensions`（测试文件按 `./sse.ts` 显式引用）
+  和 `types: ["node"]`，否则 `vue-tsc` 会报错。
+- CI 的 Node 从 20 升到 22，因为类型剥离是 22 才稳定的能力。
+
+**实测**
+
+```
+$ pnpm test
+ℹ tests 20   ℹ pass 20   ℹ fail 0
+```
+
+**可能的追问**
+
+- *「为什么不测组件？」* → 组件的价值集中在交互，用 Playwright 这类 E2E 更划算；
+  单测组件容易变成"测了实现细节"，改样式就红。这是取舍，不是遗漏。
+- *「node:test 的断言够用吗？」* → `node:assert/strict` 有 `deepEqual`、`throws`、
+  `match`，纯函数够用；真要快照或 mock 模块再换 vitest 也不迟。
+
+---
+
 ## 附录：一页纸速查
 
 | 主题 | 关键数字 |
@@ -1327,7 +1404,7 @@ postMapper.update(patch, wrapper.eq(Post::getId, id).eq(Post::getStatus, "PENDIN
 | 性能 | REST 789 QPS / P99 115ms · SSE 64 并发 100% |
 | AI 扩展 | 1 worker 98 QPS → 4 worker 292 QPS（P95 673→308ms） |
 | 评测 | 80 条 · Recall@5 0.9848 · MRR 0.8952 · 拒答 1.0 · 工具 1.0 |
-| 测试 | Java 30 · Python 50 · 冒烟 54 · 上传 e2e 11 · CI 4 job |
+| 测试 | Java 30 · Python 50 · 前端 20 · 冒烟 54 · 上传 e2e 11 · CI 4 job |
 | 上传 | ≤5MB · ≤4000 万像素 · 仅 JPG/PNG · 单帖 ≤9 张 · SHA-256 去重 |
 | 审核 | 异步（threadpool 2/4/200）· 发帖 P50 15ms · 补偿扫描 60s/2min/20 条 |
 | 延迟 | 真实模型首字 1.16–1.52s · 完整回答 2.46–3.18s |
