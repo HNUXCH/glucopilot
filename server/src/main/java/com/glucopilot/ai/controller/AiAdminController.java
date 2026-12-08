@@ -8,6 +8,7 @@ import com.glucopilot.ai.mapper.AiMessageMapper;
 import com.glucopilot.ai.service.AiChatService;
 import com.glucopilot.ai.service.AiClient;
 import com.glucopilot.ai.service.AiEvalService;
+import com.glucopilot.ai.service.AiFeedbackService;
 import com.glucopilot.ai.service.ConversationService;
 import com.glucopilot.common.api.ApiResponse;
 import com.glucopilot.common.api.PageResult;
@@ -35,6 +36,7 @@ public class AiAdminController {
     private final ConversationService conversationService;
     private final AiChatService aiChatService;
     private final AiEvalService evalService;
+    private final AiFeedbackService feedbackService;
     private final AiClient aiClient;
     private final AiMessageMapper messageMapper;
     private final com.glucopilot.patient.mapper.PatientMapper patientMapper;
@@ -46,10 +48,12 @@ public class AiAdminController {
                              AiClient aiClient,
                              AiMessageMapper messageMapper,
                              com.glucopilot.patient.mapper.PatientMapper patientMapper,
-                             com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+                             com.fasterxml.jackson.databind.ObjectMapper objectMapper,
+                                AiFeedbackService feedbackService) {
         this.conversationService = conversationService;
         this.aiChatService = aiChatService;
         this.evalService = evalService;
+        this.feedbackService = feedbackService;
         this.aiClient = aiClient;
         this.messageMapper = messageMapper;
         this.patientMapper = patientMapper;
@@ -208,5 +212,26 @@ public class AiAdminController {
                 run.getRefusalAcc() == null ? null : run.getRefusalAcc().doubleValue(),
                 run.getDurationMs(),
                 run.getCreatedAt() == null ? null : run.getCreatedAt().toString());
+    }
+
+    /** 反馈列表（点踩样本即 badcase 池）。 */
+    @GetMapping("/feedback")
+    public ApiResponse<PageResult<AiDtos.FeedbackDetailVO>> feedback(
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size,
+            @RequestParam(required = false) Integer rating) {
+        return ApiResponse.ok(feedbackService.page(page, size, rating));
+    }
+
+    /** 反馈概览：好评率、点踩原因分布。 */
+    @GetMapping("/feedback/stats")
+    public ApiResponse<Object> feedbackStats(@RequestParam(defaultValue = "7") int days) {
+        return ApiResponse.ok(feedbackService.stats(days));
+    }
+
+    /** 把点踩样本导出成评测用例草稿（JSON），人工补 must_include 后并入 golden set。 */
+    @GetMapping("/feedback/golden-drafts")
+    public ApiResponse<Object> goldenDrafts(@RequestParam(defaultValue = "20") int limit) {
+        return ApiResponse.ok(feedbackService.exportGoldenDrafts(limit));
     }
 }

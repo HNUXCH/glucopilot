@@ -4,6 +4,7 @@ import com.glucopilot.ai.dto.AiDtos;
 import com.glucopilot.ai.entity.AiConversation;
 import com.glucopilot.ai.entity.AiMessage;
 import com.glucopilot.ai.service.AiChatService;
+import com.glucopilot.ai.service.AiFeedbackService;
 import com.glucopilot.ai.service.ConversationService;
 import com.glucopilot.common.api.ApiResponse;
 import com.glucopilot.common.api.PageResult;
@@ -33,10 +34,13 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class AiChatController {
 
     private final AiChatService aiChatService;
+    private final AiFeedbackService feedbackService;
     private final ConversationService conversationService;
 
-    public AiChatController(AiChatService aiChatService, ConversationService conversationService) {
+    public AiChatController(AiChatService aiChatService, ConversationService conversationService,
+                             AiFeedbackService feedbackService) {
         this.aiChatService = aiChatService;
+        this.feedbackService = feedbackService;
         this.conversationService = conversationService;
     }
 
@@ -113,5 +117,18 @@ public class AiChatController {
     private AiDtos.ConversationVO toVO(AiConversation c) {
         return new AiDtos.ConversationVO(c.getSessionId(), c.getTitle(), c.getMessageCount(), c.getProvider(),
                 c.getLastMessageAt() == null ? null : c.getLastMessageAt().toString(), null);
+    }
+
+    /**
+     * 对某条 AI 回答点赞/点踩。
+     *
+     * <p>点踩会进入 badcase 池，运营端据此优化检索与 prompt。</p>
+     */
+    @PostMapping("/messages/{messageId}/feedback")
+    public ApiResponse<AiDtos.FeedbackVO> feedback(
+            @PathVariable Long messageId,
+            @Valid @RequestBody AiDtos.FeedbackReq req) {
+        Long patientId = UserContext.requirePatientId();
+        return ApiResponse.ok(feedbackService.submit(patientId, messageId, req));
     }
 }

@@ -341,3 +341,20 @@ CREATE TABLE IF NOT EXISTS app_config (
     updated_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_app_config_key UNIQUE (config_key)
 );
+-- ---------------------------------------------------------------
+-- 20. AI 回答反馈（badcase 池的来源）
+--     一个患者对一条助手消息只有一票，改主意时更新而不是新增；
+--     问题与答案不冗余存储，展示时按 message_id 回查，避免双写不一致。
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS ai_feedback (
+    id              BIGINT      AUTO_INCREMENT PRIMARY KEY,
+    message_id      BIGINT      NOT NULL,
+    conversation_id BIGINT      NOT NULL,
+    patient_id      BIGINT      NOT NULL,
+    rating          TINYINT     NOT NULL,
+    reason          VARCHAR(32),
+    comment         VARCHAR(500),
+    created_at      TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_feedback_message_patient UNIQUE (message_id, patient_id)
+);

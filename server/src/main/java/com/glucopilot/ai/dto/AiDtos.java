@@ -95,4 +95,40 @@ public final class AiDtos {
             String createdAt
     ) {
     }
+
+    /** 提交反馈的请求体。 */
+    public record FeedbackReq(
+            @jakarta.validation.constraints.NotNull(message = "rating 不能为空")
+            Integer rating,
+            String reason,
+            @jakarta.validation.constraints.Size(max = 500, message = "补充说明不能超过 500 字")
+            String comment
+    ) {
+    }
+
+    /** 提交后的回执。 */
+    public record FeedbackVO(
+            Long id,
+            Long messageId,
+            Integer rating,
+            String reason,
+            String comment
+    ) {
+    }
+
+    /** 运营端反馈详情：把问题与答案回查出来，避免前端多次请求。 */
+    public record FeedbackDetailVO(
+            Long id,
+            Long messageId,
+            Long patientId,
+            Integer rating,
+            String reason,
+            String comment,
+            String question,
+            String answer,
+            String intent,
+            java.util.List<String> retrievedDocs,
+            String updatedAt
+    ) {
+    }
 }
