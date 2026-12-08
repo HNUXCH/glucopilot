@@ -316,6 +316,21 @@ CREATE TABLE IF NOT EXISTS ai_eval_run (
 );
 
 -- ---------------------------------------------------------------
+-- ---------------------------------------------------------------
+-- 19. 文件资产（上传图片的元数据；字节本身在存储层）
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS file_asset (
+    id            BIGINT       AUTO_INCREMENT PRIMARY KEY,
+    file_key      VARCHAR(128) NOT NULL,
+    original_name VARCHAR(255),
+    content_type  VARCHAR(64)  NOT NULL,
+    size_bytes    BIGINT       NOT NULL DEFAULT 0,
+    sha256        CHAR(64)     NOT NULL,
+    uploader_type VARCHAR(16)  NOT NULL DEFAULT 'UNKNOWN',
+    uploader_id   BIGINT       NULL,
+    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_file_key UNIQUE (file_key)
+);
 -- 18. 系统配置（AI 开关、积分规则等热配置）
 -- ---------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS app_config (

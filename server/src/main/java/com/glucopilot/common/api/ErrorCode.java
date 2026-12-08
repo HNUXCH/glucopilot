@@ -28,6 +28,11 @@ public enum ErrorCode {
 
     RATE_LIMITED(42900, "操作过于频繁，请稍后再试"),
 
+    FILE_EMPTY(40010, "上传内容为空"),
+    FILE_TOO_LARGE(41300, "文件超过大小限制"),
+    FILE_TYPE_NOT_ALLOWED(41500, "仅支持 JPG / PNG 图片"),
+    FILE_STORE_FAILED(50010, "文件存储失败"),
+
     INTERNAL_ERROR(50000, "服务内部错误"),
     AI_SERVICE_UNAVAILABLE(50001, "AI 服务暂时不可用"),
     ;

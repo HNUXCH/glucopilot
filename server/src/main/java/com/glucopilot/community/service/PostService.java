@@ -67,6 +67,12 @@ public class PostService {
     private static final String AUDIT_SOURCE_MANUAL = "MANUAL";
 
     private static final long DEFAULT_PAGE_SIZE = 10L;
+
+    /** 只接受本服务文件接口产出的图片地址，与 FileProperties.publicPrefix 保持一致 */
+    private static final String FILE_PREFIX = "/api/v1/files/";
+
+    /** 单帖图片上限，与前端上传器保持一致 */
+    private static final int MAX_IMAGES = 9;
     private static final long MAX_PAGE_SIZE = 100L;
     private static final int AUDIT_REASON_MAX_LENGTH = 255;
 
@@ -122,7 +128,7 @@ public class PostService {
         post.setTitle(req.title().trim());
         post.setContent(req.content().trim());
         post.setTopic(normalizeTopic(req.topic()));
-        post.setImages(writeImages(req.images()));
+        post.setImages(writeImages(req.images()));   // 内部已做来源与数量校验
         post.setLikeCount(0);
         post.setCommentCount(0);
         post.setViewCount(0);
@@ -574,6 +580,14 @@ public class PostService {
         if (images == null || images.isEmpty()) {
             return null;
         }
+        // 只接受本服务上传接口产出的地址。
+        // 不校验的话，用户可以把任意外链塞进帖子——轻则盗链、重则把第三方追踪像素
+        // 塞给所有浏览者，甚至借图片地址做 SSRF 探测。
+        for (String image : images) {
+            if (image == null || !image.startsWith(FILE_PREFIX)) {
+                throw new BizException(ErrorCode.BAD_REQUEST);
+            }
+        }
         List<String> cleaned = images.stream()
                 .filter(StringUtils::hasText)
                 .map(String::trim)
@@ -581,6 +595,9 @@ public class PostService {
                 .toList();
         if (cleaned.isEmpty()) {
             return null;
+        }
+        if (cleaned.size() > MAX_IMAGES) {
+            throw new BizException(ErrorCode.BAD_REQUEST);
         }
         try {
             return objectMapper.writeValueAsString(cleaned);

@@ -8,6 +8,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -85,6 +86,11 @@ public class SecurityConfig {
                                 DispatcherType.FORWARD).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers("/internal/**").permitAll()
+                        // 图片读取匿名开放：<img> 标签带不了 Authorization 头，
+                        // 安全性由「UUID 键不可枚举 + 只允许图片 + nosniff」保证（同对象存储的做法）。
+                        // 写入（POST）仍要求登录，分别放行患者与管理员两种主体。
+                        .requestMatchers(HttpMethod.GET, "/api/v1/files/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/files").hasAnyRole("PATIENT", "ADMIN")
                         // 指标端点暴露给运营端（Prometheus 抓取可走内网白名单）
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

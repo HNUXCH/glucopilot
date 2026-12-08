@@ -27,6 +27,11 @@ spring:
       mode: always
       schema-locations: classpath:db/schema.sql
       continue-on-error: false
+  servlet:
+    multipart:
+      # 与 app.upload.max-size-bytes 对齐；容器层先拦，业务层再校验
+      max-file-size: 5MB
+      max-request-size: 6MB
 
 mybatis-plus:
   configuration:
@@ -95,3 +100,11 @@ app:
   seed:
     # 演示数据初始化（仅初始化一次）
     enabled: true
+
+  upload:
+    # 图片落盘目录（相对服务启动目录）；切对象存储时改 FileStorage 实现即可
+    dir: ./data/uploads
+    max-size-bytes: 5242880
+    max-pixels: 40000000
+    max-dimension: 1600
+    public-prefix: /api/v1/files/

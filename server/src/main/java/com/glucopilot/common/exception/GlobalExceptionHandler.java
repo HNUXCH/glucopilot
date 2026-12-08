@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,6 +40,19 @@ public class GlobalExceptionHandler {
                 .map(FieldError::getDefaultMessage)
                 .collect(Collectors.joining("；"));
         return ApiResponse.fail(ErrorCode.VALIDATION_FAILED.code(), msg.isBlank() ? ErrorCode.VALIDATION_FAILED.message() : msg);
+    }
+
+    /**
+     * 上传超限。
+     *
+     * <p>SizeLimitExceededException 在进入 Controller 之前就抛出，
+     * 如果不单独处理会落到兜底的 500，前端拿不到"文件太大"这个可读信息。</p>
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
+    public ApiResponse<Void> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        log.warn("上传超限: {}", ex.getMessage());
+        return ApiResponse.fail(ErrorCode.FILE_TOO_LARGE.code(), ErrorCode.FILE_TOO_LARGE.message());
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
