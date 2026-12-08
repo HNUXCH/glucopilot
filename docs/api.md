@@ -261,3 +261,46 @@ records: `{ "id":1,"changeAmount":10,"balanceAfter":320,"eventType":"RECORD_GLUC
 - GET `/admin/audit-logs?page&size`
 - GET `/admin/config` → `[{ "key":"ai.enabled","value":"true","description":"..." }]`
 - PUT `/admin/config/{key}` `{ "value":"false" }`
+---
+
+## 9. 文件上传
+
+图片统一走「先上传拿地址，再随业务提交引用」两步。之所以不把文件塞进发帖请求：
+图片体积大、失败要单独重试，与「发一条文字帖」是两种失败语义。
+
+### 9.1 上传
+
+- `POST /api/v1/files`（`multipart/form-data`，字段名 `file`）
+  - 需要登录：患者 token 或管理员 token 均可
+  - 仅接受 **JPEG / PNG**，按**文件头魔数**判定，不看扩展名与 `Content-Type`
+  - 单文件 ≤ 5MB；解码后像素 ≤ 4000 万（防解压炸弹）
+  - 服务端会**重新编码**：EXIF、注释段、追加在文件尾的负载全部丢弃
+  - 相同内容（SHA-256 一致）直接复用已有文件，返回同一地址
+
+```json
+{ "code": 0, "data": { "url": "/api/v1/files/2026/12/021afc845c984c1681fa164da33ae2cd.png", "size": 908 } }
+```
+
+失败语义：
+
+| 场景 | HTTP | code |
+|---|---|---|
+| 未登录 | 401 | 40100 |
+| 文件为空 | 200 | 40010 |
+| 超过 5MB | **413** | 41300 |
+| 非 JPG/PNG（含伪装） | 200 | 41500 |
+
+### 9.2 读取
+
+- `GET /api/v1/files/{yyyy}/{MM}/{name}` —— **匿名可访问**
+  - 响应头 `Cache-Control: public, max-age=31536000, immutable` + `X-Content-Type-Options: nosniff`
+  - 安全性来自「UUID 键不可枚举 + 只回图片 + nosniff」，与对象存储的公开读模型一致
+
+### 9.3 业务侧约束
+
+帖子创建时 `images` 数组必须满足：
+
+- 最多 **9 张**
+- 每个地址必须以 `/api/v1/files/` 开头（**拒绝外部链接**，防止热链与追踪像素注入）
+
+不满足返回 `40000`。

@@ -47,7 +47,7 @@ patient  device     glucose   community   reward
 `PointsService`（积分）各自 `@EventListener` 消费。后续要换成 RocketMQ 只是把
 `ApplicationEventPublisher` 换成 MQ producer。
 
-## 3. 数据模型（18 张表）
+## 3. 数据模型（19 张表）
 
 | 分组 | 表 | 说明 |
 |---|---|---|
