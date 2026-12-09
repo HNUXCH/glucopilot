@@ -583,6 +583,7 @@ suger-health/
 
 | 文档 | 内容 |
 |---|---|
+| [docs/request-lifecycle.md](docs/request-lifecycle.md) | **一次请求的完整时序图 + 职责表 + 三条异常分支** |
 | [docs/api.md](docs/api.md) | 完整 REST / SSE 接口契约 |
 | [docs/architecture.md](docs/architecture.md) | 分层架构、领域划分、数据模型、关键决策 ADR |
 | [docs/ai-conversation.md](docs/ai-conversation.md) | **AI 对话管理深度解析**（上下文压缩、幂等、审计、降级） |
