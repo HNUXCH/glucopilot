@@ -361,7 +361,7 @@ def finalize_answer(
     """统一后处理：清洗 → 急症横幅 → 剂量红线 → 免责声明。
 
     该函数是回答落库/非流式场景的最后一道关口，保证所有 Provider
-    （mock / DeepSeek / 降级）享有一致的合规策略。
+    （真实模型 / 降级模板）享有一致的合规策略。
     """
     result = sanitize_output(text)
     suffix = missing_notices(result, emergency=emergency, dosage=dosage, target_low=target_low)

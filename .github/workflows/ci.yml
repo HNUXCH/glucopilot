@@ -70,13 +70,17 @@ jobs:
         working-directory: ai-service
         env:
           # CI 中不连接 Java 后端，工具调用会自动降级
-          LLM_PROVIDER: mock
+          # 测试环境用离线桩；运行时不接受 stub（工厂会拒绝）
+          APP_ENV: test
+          LLM_PROVIDER: stub
         run: python -m pytest tests -q --color=yes
 
       - name: Smoke test service boot & health
         working-directory: ai-service
         env:
-          LLM_PROVIDER: mock
+          # 测试环境用离线桩；运行时不接受 stub（工厂会拒绝）
+          APP_ENV: test
+          LLM_PROVIDER: stub
         run: |
           python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
           for i in $(seq 1 60); do

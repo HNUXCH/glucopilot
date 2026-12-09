@@ -209,7 +209,7 @@ def test_health_endpoint(client: TestClient) -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["status"] == "UP"
-    assert payload["provider"] in ("mock", "deepseek", "openai_compat")
+    assert payload["provider"] in ("stub", "deepseek", "openai_compat")
     assert payload["kb_chunks"] > 0
     assert payload["model_loaded"] is True
 
@@ -294,7 +294,7 @@ def test_summarize_endpoint(client: TestClient) -> None:
     assert payload["summary"]
     assert len(payload["summary"]) <= 120
     assert "用户" in payload["summary"]
-    assert payload["provider"] == "mock"
+    assert payload["provider"] == "stub"
 
 
 def test_eval_endpoint(client: TestClient) -> None:

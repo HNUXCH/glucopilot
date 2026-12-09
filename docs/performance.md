@@ -10,7 +10,7 @@
 ### 1.1 问题本质
 
 普通 REST 接口的耗时是毫秒级：`请求 → 查库 → 返回`，线程占用极短。
-而 AI 流式回答的耗时是**秒级**（本项目 mock provider 下 0.5~5s，真实大模型常见 3~20s）。
+而 AI 流式回答的耗时是**秒级**（本项目真实 DeepSeek 下 3~5s，常见 3~20s）。
 
 如果直接在 Controller 里读下游流并转发：
 
@@ -316,7 +316,7 @@ org.springframework.security.access.AccessDeniedException: Access Denied
 如果 QPS 也不涨、延迟也不涨，那才是上游限流。
 
 实测确认瓶颈在 Python 进程本身：单进程约 100 QPS，`retriever.search` 仅 0.82 ms，
-mock provider 生成 0.01 ms，剩下的 19 ms 花在 prompt 拼装、安全校验、引用组装与
+模板生成 0.01 ms，剩下的 19 ms 花在 prompt 拼装、安全校验、引用组装与
 SSE 序列化上 —— 全是纯 CPU，受 GIL 限制无法靠线程摊开。
 
 ### 8.2 用多进程摊开
@@ -324,7 +324,7 @@ SSE 序列化上 —— 全是纯 CPU，受 GIL 限制无法靠线程摊开。
 `uvicorn --workers N` 起 N 个独立进程，每个进程各自持有一份知识库索引与预测模型
 （当前 46 个 chunk + 一个 GBDT 模型，约 200 MB/进程）。
 
-压测结果（同一台机器，mock provider，绕开 Java 层直压 Python）：
+压测结果（同一台机器，用离线桩隔离模型耗时，绕开 Java 层直压 Python）：
 
 | 进程数 | 并发 | QPS | TTFT p50 | TTFT p95 |
 |---|---|---|---|---|

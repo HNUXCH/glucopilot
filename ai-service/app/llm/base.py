@@ -2,7 +2,7 @@
 
 设计目标
 --------
-* 业务层（Agent 编排）只依赖 :class:`LLMProvider`，不关心 DeepSeek / OpenAI / Mock；
+* 业务层（Agent 编排）只依赖 :class:`LLMProvider`，不关心 DeepSeek / OpenAI / 测试桩；
 * 流式与非流式统一为 :class:`ChatChunk` / :class:`ChatResult`；
 * 真实 LLM 与离线模板生成分别实现 :class:`LLMProvider` 与 :class:`AnswerComposer`，
   二者可自由组合，从而天然支持"LLM 故障 → 模板降级"。
@@ -177,7 +177,7 @@ class ToolObservation:
 class AnswerContext:
     """模板化回答所需的全部上下文。
 
-    由 Agent 编排层组装，Mock 模板生成器消费；真实 LLM 的 Prompt
+    由 Agent 编排层组装，模板生成器消费；真实 LLM 的 Prompt
     拼装也会复用同一份上下文，确保两条链路信息一致。
     """
 
@@ -203,7 +203,7 @@ class LLMProvider(ABC):
     name: ClassVar[str] = "base"
     #: 是否支持 OpenAI function calling
     supports_tools: ClassVar[bool] = True
-    #: 是否为真实 LLM（False 表示离线 mock）
+    #: 是否为真实 LLM（False 表示测试桩）
     supports_llm: ClassVar[bool] = True
 
     @abstractmethod

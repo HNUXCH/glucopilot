@@ -9,7 +9,7 @@
 5. 应用关闭时释放 HTTP 连接池。
 
 以上任一步骤失败都不会阻止服务启动：RAG 退化为 BM25-only、模型退化为
-持续性预测、LLM 退化为 mock，``/health`` 会如实反映状态。
+持续性预测、LLM 失败时回落本地规则，``/health`` 会如实反映状态。
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from app.forecast.registry import ModelRegistry
 from app.guard.intent import classify
 from app.llm.base import AnswerComposer, LLMProvider
 from app.llm.factory import create_provider
-from app.llm.mock import TemplateComposer
+from app.llm.offline import TemplateComposer
 from app.observability import (
     TraceIdMiddleware,
     configure_logging,
@@ -298,7 +298,7 @@ def _register_routes(app: FastAPI) -> None:
                             "promptTokens": 0,
                             "completionTokens": 0,
                             "latencyMs": 0.0,
-                            "provider": "mock",
+                            "provider": settings.llm_provider,
                             "model": "template-composer",
                             "finishReason": "error",
                             "degraded": True,

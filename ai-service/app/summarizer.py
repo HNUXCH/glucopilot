@@ -2,7 +2,7 @@
 
 两条实现路径
 ------------
-* **mock / 降级**：抽取式摘要。抽取每条消息的关键句与血糖数值，做第一人称→
+* **降级**：抽取式摘要。抽取每条消息的关键句与血糖数值，做第一人称→
   第三人称改写、问句→陈述句压缩、建议句归并、主题去重，最终拼成一段通顺的中文；
 * **真实 LLM**：用固定 system prompt 做生成式摘要，失败自动回落到抽取式。
 
@@ -94,7 +94,7 @@ class SummarizationService:
             fallback = extractive_summary(cleaned, max_chars)
             return SummaryResult(
                 summary=fallback,
-                provider="mock",
+                provider="extractive",
                 used_llm=False,
                 degraded=True,
             )

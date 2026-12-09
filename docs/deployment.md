@@ -161,7 +161,7 @@ server {
 | `APP_JWT_SECRET` | JWT 签名密钥（≥32 字节） | **必须设置**，无默认值 |
 | `APP_INTERNAL_TOKEN` | Java ↔ Python 内部调用凭证 | **必须设置**，且两端一致 |
 | `MYSQL_PASSWORD` | 数据库密码 | 必须设置 |
-| `LLM_PROVIDER` | `mock` / `deepseek` / `openai_compat` | 按需 |
+| `LLM_PROVIDER` | `deepseek` / `openai_compat`（`stub` 仅测试） | `deepseek` |
 | `DEEPSEEK_API_KEY` | 真实模型 Key | 只放在服务器本地 `ai-service/.env` |
 
 ### 2.5 切换到 MySQL profile

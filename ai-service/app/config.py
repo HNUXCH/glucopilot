@@ -3,7 +3,7 @@
 设计要点
 --------
 1. **单一配置源**：所有可调参数集中在此，避免散落的 ``os.getenv``。
-2. **默认即可运行**：不配置任何环境变量时，服务以 ``mock`` Provider + 本地
+2. **默认即连真实模型**：``LLM_PROVIDER`` 默认 ``deepseek``，缺 Key 直接启动失败；
    哈希向量 + 本地训练模型的方式完整运行，不访问外网。
 3. **失败不阻塞启动**：缺少 LLM Key 等"软配置"只在运行时降级，不在导入期抛错。
 """
@@ -21,7 +21,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 #: 服务根目录（``ai-service/``），用于定位知识库、缓存等相对路径
 SERVICE_ROOT: Path = Path(__file__).resolve().parent.parent
 
-LLMProviderName = Literal["mock", "deepseek", "openai_compat"]
+LLMProviderName = Literal["stub", "deepseek", "openai_compat"]
 EmbeddingProviderName = Literal["hash_tfidf", "openai_compat"]
 
 #: 不同 LLM 厂商的默认接入参数
@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://127.0.0.1:8080,http://localhost:8080,http://localhost:5173"
 
     # ---------------- LLM ----------------
-    llm_provider: LLMProviderName = "mock"
+    llm_provider: LLMProviderName = "deepseek"
     llm_base_url: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
@@ -172,13 +172,17 @@ class Settings(BaseSettings):
         return (os.getenv(fallback_name, "") if fallback_name else "").strip()
 
     @property
+    def is_test_env(self) -> bool:
+        """测试环境判定：只有这里允许使用离线桩。"""
+        return self.app_env.strip().lower() in {"test", "ci"}
+
+    @property
     def llm_configured(self) -> bool:
-        """真实 LLM 是否具备可用配置；否则运行时自动回落 mock。"""
+        """真实 LLM 是否具备可用配置；缺失时服务拒绝启动。"""
         return bool(
-            self.llm_provider != "mock"
+            self.effective_llm_api_key
             and self.effective_llm_base_url
             and self.effective_llm_model
-            and self.effective_llm_api_key
         )
 
     @property

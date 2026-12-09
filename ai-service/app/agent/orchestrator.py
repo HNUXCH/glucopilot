@@ -109,7 +109,7 @@ class _RunState:
 
     prompt_tokens: int = 0
     completion_tokens: int = 0
-    provider: str = "mock"
+    provider: str = "unknown"
     model: str = "template-composer"
     finish_reason: str = "stop"
     degraded: bool = False
@@ -345,12 +345,12 @@ class Orchestrator:
                 yield AgentEvent("delta", DeltaPayload(text=text).model_dump(by_alias=True))
 
             # ---------------- 6. 写入语义缓存 ----------------
-            # 只缓存真实生成的成功回答：降级模板（mock/fallback）内容质量不稳定，不入缓存。
+            # 只缓存真实生成的成功回答：降级模板（fallback）内容质量不稳定，不入缓存。
             if (
                 cache_eligible
                 and cache_embedding is not None
                 and not state.degraded
-                and state.provider != "mock"
+                and state.provider != "fallback"
             ):
                 await self._cache.put(
                     request.message,
@@ -695,7 +695,7 @@ class Orchestrator:
             return
 
         if not self._provider.supports_llm:
-            state.provider = "mock"
+            state.provider = "fallback"
             state.model = "template-composer"
             state.finish_reason = "stop"
             async for chunk in self._composer.stream_answer(answer_ctx):
@@ -734,7 +734,7 @@ class Orchestrator:
         except Exception as exc:  # noqa: BLE001 - 任何 LLM 异常都回落模板
             logger.warning("LLM 生成失败，回落到模板回答: %s", exc)
             state.degraded = True
-            state.provider = "mock"
+            state.provider = "fallback"
             state.model = "template-composer"
             state.finish_reason = "fallback"
             if state.answer_parts:

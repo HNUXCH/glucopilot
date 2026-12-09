@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import os
 
-# 强制离线：mock Provider + 本地哈希向量，工具规划走规则
-os.environ["LLM_PROVIDER"] = "mock"
+# 强制离线：测试专用 stub Provider + 本地哈希向量，工具规划走规则
+os.environ["APP_ENV"] = "test"
+os.environ["LLM_PROVIDER"] = "stub"
 os.environ["EMBEDDING_PROVIDER"] = "hash_tfidf"
 os.environ["AGENT_LLM_PLANNING"] = "false"
 

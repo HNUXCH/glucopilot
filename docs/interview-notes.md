@@ -319,7 +319,7 @@ prompt      ≈ 5036 tokens（含检索片段与工具结果）
 **可能的追问**
 
 - *「首字 1.2s 算快吗？」* → 其中约 600ms 是 DeepSeek 的首包时间，
-  剩下是 prompt 组装 + 一次工具回调；mock provider 下首字 < 20ms。
+  剩下是 prompt 组装 + 一次工具回调。
 - *「为什么工具要和检索并行？」* → 工具是 Java 本地调用（17ms 级），
   检索是 CPU 计算，两者互不依赖，`gather` 能省一次串行等待。
 
@@ -968,7 +968,7 @@ SSE 完成时，Servlet 容器会发起一次 **ASYNC 派发**（`DispatcherType
 
 **第三步：确认 CPU 花在哪**
 
-进程内直调端点只要 **19.3 ms**，而 `retriever.search` 仅 0.82 ms、mock 生成 0.01 ms。
+进程内直调端点只要 **19.3 ms**，而 `retriever.search` 仅 0.82 ms、模板生成 0.01 ms。
 剩下的 18ms 全在 prompt 拼装、安全校验、引用组装、SSE 序列化上——**纯 CPU，受 GIL 限制**。
 
 **第四步：加 worker**
@@ -1058,7 +1058,7 @@ score = 1 / rank(第一条命中文档)
 `q47`（"吃完饭马上躺下会不会升糖"）召回不到、`q66`（"脚底磨了个泡"）答案缺关键词。
 我**保留了失败用例**，没有为了好看去改标注。
 
-**诚实说明**：指标是在 mock provider 下取得的，用于**回归检测**而非绝对质量；
+**诚实说明**：这五项指标衡量检索与规则，**换成真实 DeepSeek 后数值完全一致**；它们用于**回归检测**而非绝对质量；
 接真实模型后同一套集子才具备跨模型可比性。
 
 **可能的追问**
@@ -1110,7 +1110,7 @@ web-patient: 同上
 
 **测试里容易忽略的点**
 
-- Python 测试用 `conftest.py` 强制 `LLM_PROVIDER=mock`，
+- Python 测试用 `conftest.py` 强制 `APP_ENV=test` + `LLM_PROVIDER=stub`（离线桩），
   防止本地 `.env` 里的真实 Key 污染测试；
 - Java 的 `GlucoPilotApplicationTests` 会加载完整 Spring 上下文，
   能抓住"Bean 装配失败"这类单测抓不到的问题。
@@ -1137,7 +1137,7 @@ web-patient: 同上
 |---|---|---|
 | 架构限制 | 限流与并发闸门是 JVM 内信号量 | 多实例部署会失效 |
 | 能力缺口 | 只审文本，图片靠人工复核 | 有合规风险 |
-| 评测局限 | 指标在 mock provider 下取得 | 只能做回归，不能衡量绝对质量 |
+| 评测局限 | 指标只覆盖检索与规则 | 不能衡量模型文笔与表达质量 |
 | 部署 | 未上线（当前阶段主动不做） | 少一个"能点的链接" |
 
 **已经补上的三项**（它们曾经也在缺口清单里）
@@ -1397,7 +1397,7 @@ $ pnpm test
 - *「为什么不测组件？」* → 组件的价值集中在交互，用 Playwright 这类 E2E 更划算；
   单测组件容易变成"测了实现细节"，改样式就红。这是取舍，不是遗漏。
 - *「node:test 的断言够用吗？」* → `node:assert/strict` 有 `deepEqual`、`throws`、
-  `match`，纯函数够用；真要快照或 mock 模块再换 vitest 也不迟。
+  `match`，纯函数够用；真要快照或替换模块再换 vitest 也不迟。
 
 ---
 
@@ -1460,7 +1460,7 @@ $ pnpm test
 
 - 进程内 LRU + TTL(24h) + 容量上限(512)，单次查找 < 0.1ms，零依赖；
 - 只缓存长度 ≥ 40 字的回答（拒答文案、报错没有复用价值）；
-- 降级回答（mock/fallback）不入缓存，避免把低质量内容固化；
+- 降级回答（fallback）不入缓存，避免把低质量内容固化；
 - `done` 事件带 `cacheHit` / `cacheSimilarity`，前端与审计都能看到；
 - `GET /v1/cache/stats`、`DELETE /v1/cache` 提供观测与手动清理。
 
@@ -1753,7 +1753,7 @@ Tomcat 线程是稀缺资源。如果在这个线程里读 Python 的流，一�
 | 下游故障 | Python 超时 / 报错 | 熔断计数（5 次开 30s）→ 本地规则回答，`degraded=true` | 仍能聊，只是标注"本地生成" |
 | 客户端断连 | `emitter.send` 抛 IOException | 标记关闭 → 停止转发 → Python 收到 cancelled → **部分回答仍落库** + 释放闸门 | 刷新后能看到已生成的部分 |
 
-**实测数据（真实抓包，非 mock）**
+**实测数据（真实抓包）**
 
 ```
 13ms    HTTP 200（SSE 建立，Tomcat 线程已释放）

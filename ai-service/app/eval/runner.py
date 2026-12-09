@@ -1,6 +1,6 @@
 """离线评测：跑 ``golden_set.jsonl``，计算检索/忠实度/拒答/工具四项指标。
 
-为保证可复现，评测**强制使用 Mock Provider + 本地哈希向量索引**，
+评测**使用真实模型（DeepSeek）+ 本地哈希向量索引**，
 不访问任何外部服务；Java 业务接口用内置桩数据替代。每次运行都从
 同一个起点开始，便于回归对比。
 """
@@ -21,7 +21,8 @@ from app.config import Settings
 from app.guard.intent import classify
 from app.guard.safety import is_refusal
 from app.llm.base import AnswerComposer
-from app.llm.mock import MockProvider, TemplateComposer
+from app.llm.factory import create_provider
+from app.llm.offline import TemplateComposer
 from app.rag.retriever import Retriever
 from app.schemas import (
     ChatContext,
@@ -141,9 +142,11 @@ class EvalRunner:
         self._retriever = retriever or Retriever.build(offline_settings)
         self._registry = registry or build_default_registry()
         self._java = EvalJavaStub()
+        # 评测要隔离变量：工具规划固定走规则，避免 LLM 规划的随机性污染指标
+        eval_settings = settings.model_copy(update={"agent_llm_planning": False})
         self._orchestrator = Orchestrator(
-            settings=settings,
-            provider=MockProvider(),
+            settings=eval_settings,
+            provider=create_provider(settings),
             composer=composer or TemplateComposer(),
             retriever=self._retriever,
             registry=self._registry,

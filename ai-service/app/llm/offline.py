@@ -1,10 +1,11 @@
-"""离线确定性生成：Mock Provider + 模板化中文回答生成器。
+"""离线确定性生成：测试用桩 + 模板化中文回答生成器。
 
-为什么需要它
-------------
-无 LLM Key、离线演示、单元测试与离线评测都必须可复现。:class:`TemplateComposer`
-会根据「意图 + 检索片段 + 工具结果 + 患者上下文」拼装出一段结构完整、可读性
-达标的中文回答，而不是占位符。真实 LLM 调用失败时，编排层也会回落到它。
+两个东西，用途不同：
+
+- :class:`OfflineStubProvider`：**仅供测试**。运行时工厂拒绝创建它
+  （见 ``app/llm/factory.py``），避免线上悄悄给出非模型回答。
+- :class:`TemplateComposer`：**兜底引擎**。真实模型调用失败时，编排层回落到它，
+  并在响应里标记 ``degraded=true``，让用户与审计都知道这不是模型输出。
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from app.llm.base import (
     Usage,
 )
 
-logger = logging.getLogger("app.llm.mock")
+logger = logging.getLogger("app.llm.offline")
 
 #: 从问题中提取血糖数值（要求带小数点，避免误抓年龄、次数）
 _VALUE_RE = re.compile(r"(\d{1,2}\.\d)\s*(?:mmol|毫摩尔)?", re.IGNORECASE)
@@ -388,10 +389,10 @@ class TemplateComposer(AnswerComposer):
         )
 
 
-class MockProvider(LLMProvider):
+class OfflineStubProvider(LLMProvider):
     """离线 Provider：不访问外网，供演示、单测与评测使用。"""
 
-    name = "mock"
+    name = "stub"
     supports_tools = False
     supports_llm = False
 
@@ -406,7 +407,7 @@ class MockProvider(LLMProvider):
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> AsyncIterator[ChatChunk]:
-        """mock 不参与真实生成，返回一段基于模板的兜底回答。"""
+        """测试桩不参与真实生成，返回一段基于模板的兜底回答。"""
         question = next((message.content for message in reversed(messages) if message.role == "user"), "")
         ctx = AnswerContext(question=question, intent="GENERAL_HEALTH")
         yield ChatChunk(
@@ -423,7 +424,7 @@ class MockProvider(LLMProvider):
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> ChatResult:
-        """mock 不产生工具调用，返回空结果。"""
+        """测试桩不产生工具调用，返回空结果。"""
         return ChatResult(content="", tool_calls=[], usage=Usage(), finish_reason="stop")
 
 
@@ -501,4 +502,4 @@ _SEVERITY_LABELS: dict[str, str] = {
 }
 
 #: 未使用的常量保留导出，便于上层按需复用统一文案
-__all__ = ["MockProvider", "TemplateComposer"]
+__all__ = ["OfflineStubProvider", "TemplateComposer"]

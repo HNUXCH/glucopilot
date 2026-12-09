@@ -229,7 +229,7 @@ records: `{ "id":1,"changeAmount":10,"balanceAfter":320,"eventType":"RECORD_GLUC
 | `done` | `{ "sessionId":"...","messageId":2,"promptTokens":812,"completionTokens":230,"latencyMs":3240,"firstTokenMs":820,"provider":"deepseek","degraded":false }` |
 
 `intent` ∈ `NUTRITION | DIET | GLUCOSE_QUERY | MEDICATION | EXERCISE | EMERGENCY | OUT_OF_SCOPE | GENERAL`
-`provider` ∈ `deepseek | mock | fallback | safety-template`
+`provider` ∈ `deepseek | fallback | safety-template | extractive`
 `degraded=true` 表示走了本地规则降级回答，前端应提示「本次由本地规则生成」。
 
 **失败语义**：该接口是全项目唯一使用真实 HTTP 状态码的接口——

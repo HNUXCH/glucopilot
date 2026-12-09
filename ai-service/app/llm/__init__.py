@@ -15,7 +15,7 @@ from app.llm.base import (
     estimate_tokens,
 )
 from app.llm.factory import create_provider
-from app.llm.mock import MockProvider, TemplateComposer
+from app.llm.offline import OfflineStubProvider, TemplateComposer
 from app.llm.openai_compat import OpenAICompatProvider
 
 __all__ = [
@@ -27,7 +27,7 @@ __all__ = [
     "Citation",
     "LLMError",
     "LLMProvider",
-    "MockProvider",
+    "OfflineStubProvider",
     "OpenAICompatProvider",
     "TemplateComposer",
     "ToolCall",

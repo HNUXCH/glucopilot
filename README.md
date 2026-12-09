@@ -119,7 +119,7 @@ GlucoPilot 是作者本科实习项目「**糖健康管理平台 + 智糖精灵�
 │  Guard      意图识别 · 医疗免责 · 急症升级 · 越界拒答 · 注入检测              │
 │  Forecast   GBDT 分位数回归 · 未来 2 小时血糖预测 + 低血糖风险                 │
 │  Eval       golden set 80 条 · 分难度 · Recall@K / MRR / 忠实度 / 拒答        │
-│  LLM        Provider 可插拔：mock（离线）/ DeepSeek / OpenAI 兼容             │
+│  LLM        Provider：DeepSeek / OpenAI 兼容（运行时只走真实模型）            │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -203,7 +203,7 @@ python -m venv .venv
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-默认 `LLM_PROVIDER=mock`，**无需 API Key 即可跑通完整链路**（RAG 检索 + 工具调用 + 流式输出）。
+默认 `LLM_PROVIDER=deepseek`，**必须配置 API Key**；缺配置时服务直接启动失败，不会静默降级成模板回答（降级只发生在运行时调用失败，且会标记 `degraded=true`）。
 想用真实大模型，把 `ai-service/.env` 改成：
 
 ```ini
@@ -543,7 +543,7 @@ AI 服务的横向扩展（直压 Python，排除 Java 与上游模型）：
 > 延迟却随并发线性上升 —— 典型的 CPU 打满。加 worker 后 P95 首包降 54%。
 > 启动脚本默认开 2 个 worker，`-AiWorkers 4` 可开到 4 个。
 
-> AI 场景的总耗时主要来自 mock provider 的模拟生成 + 3 次工具调用 + 2 次 RAG 检索，
+> AI 场景的总耗时主要来自真实模型的流式生成 + 3 次工具调用 + 2 次 RAG 检索，
 > 分母是小规模知识库与本地推理，重点看**成功率与闸门行为**是否符合设计。
 
 ---
