@@ -3,17 +3,22 @@ package com.glucopilot.ai.support;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.glucopilot.ai.config.AiProperties;
+import com.glucopilot.ai.support.gate.LocalStreamGate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 并发闸门测试 —— 验证「全局信号量 + 每用户互斥」的两级限流语义。
+ * 并发闸门测试 —— 验证「限流委托 + 指标打点」。
+ *
+ * <p>许可语义本身在 {@link com.glucopilot.ai.support.gate.LocalStreamGateTest} 里验证，
+ * 这里只关心 StreamGuard 是否正确委托并把拒绝数记进指标。</p>
  */
 class StreamGuardTest {
 
     private AiProperties properties;
+    private SimpleMeterRegistry meterRegistry;
     private StreamGuard guard;
 
     @BeforeEach
@@ -21,68 +26,41 @@ class StreamGuardTest {
         properties = new AiProperties();
         properties.setMaxConcurrentStreams(3);
         properties.setMaxConcurrentStreamsPerUser(1);
-        guard = new StreamGuard(properties, new SimpleMeterRegistry());
+        meterRegistry = new SimpleMeterRegistry();
+        guard = new StreamGuard(properties, meterRegistry, new LocalStreamGate(3, 1));
     }
 
     @Test
-    @DisplayName("同一用户第二次开流应被拒绝")
-    void sameUserCannotOpenTwoStreams() {
+    @DisplayName("获取成功时活跃数 +1，释放后归零")
+    void tracksActiveCount() {
+        assertThat(guard.tryAcquire(1L)).isTrue();
+        assertThat(guard.activeCount()).isEqualTo(1);
+
+        guard.release(1L);
+        assertThat(guard.activeCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("被拒绝时计入 ai.stream.rejected 指标")
+    void countsRejections() {
         assertThat(guard.tryAcquire(1L)).isTrue();
         assertThat(guard.tryAcquire(1L)).isFalse();
 
-        guard.release(1L);
-        assertThat(guard.tryAcquire(1L)).isTrue();
+        assertThat(meterRegistry.counter("ai.stream.rejected").count()).isEqualTo(1.0);
     }
 
     @Test
-    @DisplayName("不同用户可各占一个并发位")
-    void differentUsersGetIndependentPermits() {
-        assertThat(guard.tryAcquire(1L)).isTrue();
-        assertThat(guard.tryAcquire(2L)).isTrue();
-        assertThat(guard.tryAcquire(3L)).isTrue();
-        // 全局只有 3 个许可，第 4 个用户应被拒绝
-        assertThat(guard.tryAcquire(4L)).isFalse();
+    @DisplayName("闸门模式透出为 local")
+    void exposesGateMode() {
+        assertThat(guard.gateMode()).isEqualTo("local");
+        assertThat(meterRegistry.get("ai.stream.gate.distributed").gauge().value()).isZero();
     }
 
     @Test
-    @DisplayName("释放后活跃数应归零，不泄漏许可")
-    void releaseRestoresPermits() {
-        for (long user = 1; user <= 3; user++) {
-            assertThat(guard.tryAcquire(user)).isTrue();
-        }
-        assertThat(guard.activeCount()).isEqualTo(3);
-
-        for (long user = 1; user <= 3; user++) {
-            guard.release(user);
-        }
-        assertThat(guard.activeCount()).isZero();
-        assertThat(guard.availablePermits()).isEqualTo(3);
-    }
-
-    @Test
-    @DisplayName("并发抢许可不会超发")
-    void concurrentAcquireNeverExceedsLimit() throws InterruptedException {
-        int threads = 20;
-        Thread[] workers = new Thread[threads];
-        int[] granted = new int[1];
-
-        for (int i = 0; i < threads; i++) {
-            long userId = 100L + i;
-            workers[i] = new Thread(() -> {
-                if (guard.tryAcquire(userId)) {
-                    synchronized (granted) {
-                        granted[0]++;
-                    }
-                }
-            });
-        }
-        for (Thread t : workers) {
-            t.start();
-        }
-        for (Thread t : workers) {
-            t.join();
-        }
-
-        assertThat(granted[0]).isEqualTo(3);
+    @DisplayName("慢客户端计数可累加")
+    void recordsSlowClient() {
+        guard.recordSlowClient();
+        guard.recordSlowClient();
+        assertThat(meterRegistry.counter("ai.stream.slow_client").count()).isEqualTo(2.0);
     }
 }
