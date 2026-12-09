@@ -234,19 +234,26 @@ cd web-patient && pnpm install && pnpm dev    # http://localhost:5174
 ### 一键验证
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1        # 54 项接口冒烟
-node scripts/test-upload.mjs                                      # 图片上传链路 11 项
-node scripts/test-async-audit.mjs                                 # 异步审核耗时对比
+# 单元测试
+cd server && mvn -B -ntp test                                  # Java 47 个
+cd ai-service && .\.venv\Scripts\python.exe -m pytest tests  # Python 70 个
+cd web-patient && pnpm test                                    # 前端 20 个（node:test）
+
+# 端到端
+powershell -ExecutionPolicy Bypass -File scripts/smoke.ps1     # 54 项接口冒烟
+node scripts/test-upload.mjs                                   # 图片上传链路 11 项
+node scripts/test-async-audit.mjs                              # 异步审核耗时对比
+node scripts/test-feedback.mjs                                 # 反馈闭环 10 项
+node scripts/test-agent-tools.mjs                              # 会话内工具复用
+node scripts/test-stream-gate.mjs                              # 并发闸门拒绝语义
+
+# 压测
 node scripts/loadtest.mjs --scenario api --concurrency 32 --requests 640
 node scripts/loadtest.mjs --scenario ai  --users 64 --concurrency 64 --requests 256
-
-cd web-patient && pnpm test                                       # 20 个前端单测（node:test）
 ```
 
-> 前端单测刻意没用 vitest：这个项目只需要测几个纯函数，
-> Node 22 自带的 
-ode --test 支持直接跑 TS（类型剥离），
-> 省掉一个 40MB 的依赖树，CI 里也就多一条命令。
+> 前端单测刻意没用 vitest：这里只需要测几个纯函数，Node 22 自带的 `node --test`
+> 支持直接跑 TS（类型剥离），省掉一个 40MB 的依赖树，CI 里也就多一条命令。
 
 ---
 
@@ -545,7 +552,7 @@ AI 服务的横向扩展（直压 Python，排除 Java 与上游模型）：
 
 ```
 suger-health/
-├── server/                     # Spring Boot 业务中台（128 个 Java 文件 / 约 9.7k 行）
+├── server/                     # Spring Boot 业务中台（150 个 Java 文件 / 约 11k 行）
 │   ├── src/main/java/com/glucopilot/
 │   │   ├── auth/               # 双域 JWT 认证、登录风控
 │   │   ├── patient/ device/    # 患者档案、血糖仪生命周期
@@ -581,6 +588,7 @@ suger-health/
 | [docs/ai-conversation.md](docs/ai-conversation.md) | **AI 对话管理深度解析**（上下文压缩、幂等、审计、降级） |
 | [docs/performance.md](docs/performance.md) | **高并发设计与压测报告**（含踩坑复盘） |
 | [docs/deployment.md](docs/deployment.md) | 本地一键启动、单机部署（systemd + Nginx）、可观测性 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本节点与本版完成的改动 |
 | [docs/interview-notes.md](docs/interview-notes.md) | **23 问项目面试笔记**（来源/架构/数据库/AI/并发/难题/反思） |
 | [resume/README.md](resume/README.md) | **简历项目描述 + 面试问答手册** |
 
