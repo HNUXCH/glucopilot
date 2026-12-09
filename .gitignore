@@ -47,3 +47,6 @@ maven-settings.local.xml
 
 # jieba 分词运行时缓存（首次运行自动生成，勿入库）
 ai-service/jieba.cache
+# 个人学习笔记（不进公开仓库）
+学习块*.md
+项目学习大纲与进度.md
