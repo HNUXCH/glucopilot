@@ -25,8 +25,20 @@ public class SseSession {
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final long startNanos = System.nanoTime();
 
+    /** 单次写入超过该毫秒数即判定为慢客户端；<=0 关闭检测 */
+    private final long slowThresholdMs;
+    /** 慢客户端回调（打点/告警），可为 null */
+    private final java.util.function.LongConsumer slowClientListener;
+
     public SseSession(SseEmitter emitter) {
+        this(emitter, 0, null);
+    }
+
+    public SseSession(SseEmitter emitter, long slowThresholdMs,
+                      java.util.function.LongConsumer slowClientListener) {
         this.emitter = emitter;
+        this.slowThresholdMs = slowThresholdMs;
+        this.slowClientListener = slowClientListener;
     }
 
     public SseEmitter emitter() {
@@ -50,13 +62,25 @@ public class SseSession {
         if (closed.get()) {
             return false;
         }
+        long begin = System.nanoTime();
         try {
             emitter.send(SseEmitter.event().name(event).data(payload, org.springframework.http.MediaType.APPLICATION_JSON));
-            return true;
         } catch (IOException | IllegalStateException ex) {
             markClosed("发送失败: " + ex.getMessage());
             return false;
         }
+
+        // 背压：客户端读得慢时 send 会阻塞在 socket 缓冲区，一个慢客户端能占住工作线程，
+        // 所以单次写入超过阈值直接断开，把线程让给正常用户。
+        long cost = (System.nanoTime() - begin) / 1_000_000;
+        if (slowThresholdMs > 0 && cost > slowThresholdMs) {
+            if (slowClientListener != null) {
+                slowClientListener.accept(cost);
+            }
+            markClosed("慢客户端：单次写入 " + cost + "ms 超过阈值 " + slowThresholdMs + "ms");
+            return false;
+        }
+        return true;
     }
 
     public boolean emit(String event, Object payload) {
