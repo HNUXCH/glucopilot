@@ -5,7 +5,7 @@
 >
 > **代码仓库**：<https://github.com/HNUXCH/glucopilot>
 > **CI 状态**：[![CI](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml)
-> （后端 30 + Python 50 + 前端 20 个测试，加两个前端 typecheck/build，每次 push 自动运行）
+> （后端 30 + Python 70 + 前端 20 个测试，加两个前端 typecheck/build，每次 push 自动运行）
 
 ---
 

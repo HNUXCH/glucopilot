@@ -177,6 +177,21 @@ records: `{ "id":1,"changeAmount":10,"balanceAfter":320,"eventType":"RECORD_GLUC
 - `rating` 只接受 `1` / `-1`；点踩时 `reason` 必须是枚举值，缺省为 `OTHER`
 - 同一患者对同一消息重复提交是**覆盖**（唯一键 `uk_feedback_message_patient`）
 
+### 工具结果复用的表现
+
+`event: tool` 增加 `cached` 字段：命中会话内缓存时为 `true` 且 `latencyMs = 0`。
+
+```json
+{ "name": "get_glucose_summary", "arguments": {"days": 7},
+  "result": {"avg": 7.2, "tir": 1.0}, "latencyMs": 0, "cached": true }
+```
+
+缓存键 = 会话 + 工具 + 参数，TTL 60 秒；写操作（建提醒）永不缓存。
+
+### 工具缓存运维接口（AI 服务内部）
+
+- `GET /v1/tools/cache/stats` → `{ entries, hits, misses, hit_rate, ttl_seconds }`
+
 ### 命中语义缓存时的差异
 
 `done` 事件会多两个字段，其余事件序列不变（前端无需改动）：
