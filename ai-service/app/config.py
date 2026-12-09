@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=30.0, gt=1.0, le=300.0)
     llm_stream_usage: bool = True
     agent_llm_planning: bool = True
+    #: 一次对话最多执行几个工具（防止 LLM 规划出过多调用）
+    agent_max_tools: int = Field(default=4, ge=1, le=8)
+    #: LLM 规划的超时；超时直接回落规则规划，不让规划拖慢首字
+    agent_planning_timeout_seconds: float = Field(default=2.0, gt=0.2, le=10.0)
+    #: 工具结果会话内复用（同一会话 60 秒内重复查询不再打 Java）
+    tool_cache_enabled: bool = True
+    tool_cache_ttl_seconds: int = Field(default=60, ge=1)
 
     # ---------------- Embedding ----------------
     embedding_provider: EmbeddingProviderName = "hash_tfidf"

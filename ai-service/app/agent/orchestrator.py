@@ -22,6 +22,7 @@ from typing import Any, AsyncIterator
 from uuid import uuid4
 
 from app.agent.java_client import JavaToolGateway
+from app.agent.tool_cache import ToolResultCache
 from app.agent.tools import ToolContext, ToolOutcome, ToolRegistry
 from app.config import Settings
 from app.guard.intent import Intent, IntentResult, classify
@@ -146,6 +147,7 @@ class Orchestrator:
         registry: ToolRegistry,
         java_client: JavaToolGateway,
         cache: SemanticCache | None = None,
+        tool_cache: ToolResultCache | None = None,
     ) -> None:
         self._settings = settings
         self._provider = provider
@@ -154,6 +156,7 @@ class Orchestrator:
         self._registry = registry
         self._java = java_client
         self._cache = cache
+        self._tool_cache = tool_cache
 
     # ------------------------------------------------------------------
     # 主流程
@@ -231,6 +234,7 @@ class Orchestrator:
 
             # ---------------- 2. 工具规划 ----------------
             plan = self._rule_plan(request, intent_result, hits, enable_tools=enable_tools)
+            planning_source = "rule" if enable_tools else "disabled"
             # ---------------- 2.5 语义缓存（在 LLM 规划之前，命中就不必再调模型） ----------------
             # 允许缓存：只排掉「随时间变化」的患者数据工具（血糖汇总/读数/预警/提醒）。
             # get_patient_profile 是个性化的但相对稳定，配合 scope（患者 ID）可以安全复用。
@@ -281,21 +285,32 @@ class Orchestrator:
                 and intent not in (Intent.OFF_TOPIC, Intent.EMERGENCY)
             ):
                 try:
-                    llm_plan, planning_usage = await self._plan_with_llm(request, intent_result)
+                    llm_plan, planning_usage = await asyncio.wait_for(
+                        self._plan_with_llm(request, intent_result),
+                        timeout=self._settings.agent_planning_timeout_seconds,
+                    )
                     state.prompt_tokens += planning_usage.prompt_tokens
                     state.completion_tokens += planning_usage.completion_tokens
                     if llm_plan:
-                        plan = llm_plan
-                        log_event(logger, "agent.tool_plan_llm", tools=[item.name for item in plan])
+                        plan = self._merge_plans(plan, llm_plan, self._settings.agent_max_tools)
+                        planning_source = "rule+llm"
+                        log_event(
+                            logger, "agent.tool_plan_llm",
+                            llm=[item.name for item in llm_plan],
+                            merged=[item.name for item in plan],
+                        )
+                except asyncio.TimeoutError:
+                    log_event(logger, "agent.tool_plan_llm_timeout",
+                              timeout_s=self._settings.agent_planning_timeout_seconds)
                 except Exception as exc:  # noqa: BLE001 - 规划失败即回落规则
                     logger.warning("LLM 工具规划失败，使用规则规划器: %s", exc)
 
-            log_event(logger, "agent.tool_plan", tools=[item.name for item in plan])
+            log_event(logger, "agent.tool_plan", tools=[item.name for item in plan], source=planning_source)
 
             # ---------------- 3. 工具执行（并发，失败降级） ----------------
             observations: list[ToolObservation] = []
             if plan:
-                outcomes = await self._execute_tools(plan, request.patient_id)
+                outcomes = await self._execute_tools(plan, request.patient_id, session_id)
                 for outcome in outcomes:
                     observations.append(outcome.to_observation())
                     yield AgentEvent(
@@ -305,6 +320,7 @@ class Orchestrator:
                             arguments=outcome.arguments,
                             result=outcome.to_sse_result(),
                             latency_ms=outcome.latency_ms,
+                            cached=outcome.cached,
                         ).model_dump(by_alias=True),
                     )
 
@@ -440,6 +456,29 @@ class Orchestrator:
             answer_chars=len(text),
         )
 
+    @staticmethod
+    def _merge_plans(
+        rule_plan: list[PlannedTool],
+        llm_plan: list[PlannedTool],
+        max_tools: int = 4,
+    ) -> list[PlannedTool]:
+        """合并两级规划：以 LLM 顺序为准，再补上规则命中但 LLM 漏掉的工具。
+
+        为什么不直接采用 LLM 的计划：规则规划器是从业务约束推出来的
+        （例如"出现具体血糖值就该查近期读数"），LLM 偶尔会漏；
+        反过来只信规则又会丢掉 LLM 才能识别的多跳意图，所以取并集并限流。
+        """
+        merged: list[PlannedTool] = []
+        seen: set[str] = set()
+        for item in [*llm_plan, *rule_plan]:
+            if item.name in seen:
+                continue
+            seen.add(item.name)
+            merged.append(item)
+            if len(merged) >= max_tools:
+                break
+        return merged
+
     def _rule_plan(
         self,
         request: ChatRequest,
@@ -551,18 +590,55 @@ class Orchestrator:
         self,
         plan: list[PlannedTool],
         patient_id: int | None,
+        session_id: str | None = None,
     ) -> list[ToolOutcome]:
-        """并发执行工具；单个失败不影响其他工具。"""
+        """并发执行工具；单个失败不影响其他工具。
+
+        同一会话内短时间内重复查询会命中结果缓存（不再请求 Java），
+        命中时 latency_ms=0 且 cached=True 会透出到 SSE，便于观测。
+        """
         context = ToolContext(
             java=self._java,
             retriever=self._retriever,
             patient_id=patient_id,
         )
-        tasks = [
-            asyncio.create_task(self._registry.execute(item.name, item.arguments, context))
-            for item in plan
-        ]
-        return list(await asyncio.gather(*tasks))
+
+        outcomes: list[ToolOutcome | None] = [None] * len(plan)
+        pending: list[tuple[int, PlannedTool]] = []
+        if self._tool_cache is not None and session_id:
+            for index, item in enumerate(plan):
+                cached = await self._tool_cache.get(session_id, item.name, item.arguments)
+                if cached is None:
+                    pending.append((index, item))
+                else:
+                    outcomes[index] = ToolOutcome(
+                        name=cached.name,
+                        arguments=cached.arguments,
+                        ok=cached.ok,
+                        data=cached.data,
+                        error=cached.error,
+                        latency_ms=0.0,
+                        cached=True,
+                    )
+        else:
+            pending = list(enumerate(plan))
+
+        if pending:
+            tasks = [
+                asyncio.create_task(self._registry.execute(item.name, item.arguments, context))
+                for _, item in pending
+            ]
+            results = list(await asyncio.gather(*tasks))
+            for (index, item), result in zip(pending, results):
+                outcomes[index] = result
+                if self._tool_cache is not None and session_id:
+                    await self._tool_cache.put(session_id, item.name, item.arguments, result)
+
+        hit = sum(1 for item in outcomes if item is not None and item.cached)
+        if hit:
+            log_event(logger, "agent.tool_cache_hit", cached=hit, total=len(plan))
+
+        return [item for item in outcomes if item is not None]
 
     @staticmethod
     def _parse_reminder(message: str) -> dict[str, Any]:
