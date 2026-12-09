@@ -290,8 +290,8 @@ org.springframework.security.access.AccessDeniedException: Access Denied
 
 | 方向 | 说明 |
 |---|---|
-| **Redis 分布式限流** | 当前 `StreamGuard` 是单机信号量；多实例部署需换 Redisson `RSemaphore` / Redis + Lua 滑动窗口 |
-| **语义缓存** | 相似问题命中缓存，预计可省 20%~30% 模型调用 |
+| **滑动窗口限流** | 闸门已下沉 Redis（Lua 原子配额）；固定窗口在边界处仍有 2 倍突发，可换 ZSET 滑动窗口 |
+| **缓存跨实例** | 语义缓存是进程内 LRU，多实例需换 Redis；命中率受 hash_tfidf 向量质量限制 |
 | **响应压缩** | SSE 不适合 gzip（会破坏流式），但可以缩短 delta 粒度 |
 | **全链路追踪** | 已透传 `X-Trace-Id`，接入 SkyWalking 即可看 Java→Python→Java 的完整链路 |
 | **模型侧流控** | 按 provider 维度做并发配额，避免单一模型打满影响全站 |

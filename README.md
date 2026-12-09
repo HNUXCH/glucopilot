@@ -286,7 +286,7 @@ error     → {code, message}                 异常
 HTTP 请求（Tomcat 线程，~1ms）
   1. 校验 AI 开关 → 每小时限流 → 每日配额
   2. 会话获取/创建（越权校验）
-  3. StreamGuard.tryAcquire：全局信号量 200 + 每用户互斥 1 → 失败立刻 429，不排队
+  3. StreamGate.tryAcquire：全局配额 200（Redis 分布式）+ 每用户互斥 1 → 失败立刻 429，不排队
   4. 创建 SseEmitter 并立即返回 —— Tomcat 线程释放
         ↓
 工作线程（aiStreamExecutor，核心 32 / 最大 256 / 小队列）
@@ -463,6 +463,56 @@ LLM 的顺序优先，再补规则独有的，最后按 `agent_max_tools` 截断
 - 库存：单条 `UPDATE stock = stock - n WHERE stock >= n`，杜绝"先查后改"超卖
 - 计数（点赞/评论/浏览）：单条原子自增，不做读-改-写
 
+### 10. 并发闸门与慢客户端：从「单机信号量」到「跨实例配额」
+
+原来的闸门是 JVM 里的 `Semaphore`：**多实例部署时每个实例各限各的**，
+实际总并发 = 实例数 × 上限 —— 这是架构上最明显的天花板。
+
+**抽象出 `StreamGate`，三种实现**
+
+| 实现 | 适用 | 说明 |
+|---|---|---|
+| `LocalStreamGate` | 单实例 | 信号量 + 每用户计数，零依赖 |
+| `RedisStreamGate` | 多实例 | Lua 脚本保证「判断 + 占用」原子；`INCR` + `EXPIRE` 做租约自愈 |
+| `ResilientStreamGate` | 默认 | 优先 Redis，异常时**降级到本机**并计数 |
+
+降级方向是有意选的：闸门是为了保护下游，但如果 Redis 抖动就拒绝所有请求，
+就变成「保护下游导致业务不可用」。所以**失败即降级到本机限流**，
+宁可配额不精确，也不让用户打不开对话。
+
+Redis 侧用 Lua 而不是多条命令，是因为 `GET` + `INCR` 分开执行会出现竞态：
+
+```lua
+local cur = tonumber(redis.call('GET', KEYS[1]) or '0')
+if cur >= tonumber(ARGV[1]) then return 0 end
+if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end   -- 同一用户已在开流
+redis.call('INCR', KEYS[1]); redis.call('EXPIRE', KEYS[1], ARGV[2])
+redis.call('SET', KEYS[2], '1', 'EX', ARGV[2])
+return 1
+```
+
+`EXPIRE` 是给实例崩溃准备的：进程挂掉不会 DEL，靠租约到期自然归零。
+
+**慢客户端背压**
+
+`SseEmitter.send` 在客户端读得慢时会阻塞在 socket 缓冲区上，一个慢客户端
+能占住工作线程直到超时。现在每次写入都计时，超过阈值（默认 800ms）就断开并打点
+`ai.stream.slow_client`，把线程让给正常用户。
+
+**观测**：`ai.stream.gate.distributed`（1=分布式）、`ai.stream.gate.degrade`（降级次数）、
+`ai.stream.slow_client`、运行态 `GET /admin/ai/runtime` 里的 `gateMode`。
+
+**实测**（本机无 Redis）
+
+```
+WARN  Redis 不可达，流式闸门退到本机模式（配额 200）；多实例部署会失去全局配额
+✓ 串行请求正常放行             status=200
+✓ 同一用户并发 3 条            statuses=429,200,429
+✓ 配额释放后可再次对话         status=200
+✓ 运行态暴露 gateMode          gateMode=local
+```
+
+
 ---
 
 ## 六、性能实测
@@ -551,7 +601,7 @@ suger-health/
 - **工具结果的语义失效**：用户新建提醒后，60 秒 TTL 内仍可能读到旧数据，需按写操作主动失效
 
 ### 3. 高并发
-- **限流下沉 Redis**：`StreamGuard` 目前是 JVM 内信号量，多实例会失效
+- **滑动窗口限流**：现在是固定窗口计数，边界处会有 2 倍突发，可换 Redis ZSET 滑动窗口
 - **自适应参数**：按 P95 首字延迟动态调整线程池与闸门阈值
 - **慢客户端背压**：SSE 消费过慢时主动降级或断开，避免占用工作线程
 

@@ -57,6 +57,7 @@
 - [Q24. 语义缓存怎么保证「不会答非所问」？](#q24)
 - [Q25. 用户反馈怎么变成评测集？](#q25)
 - [Q26. Agent 的工具规划为什么既用规则又用大模型？工具结果怎么复用？](#q26)
+- [Q27. 多实例部署时并发闸门怎么办？慢客户端怎么处理？](#q27)
 
 ---
 
@@ -1074,7 +1075,7 @@ score = 1 / rank(第一条命中文档)
 
 ### Q19. 测试和 CI 怎么做的？
 
-**一句话**：**Java 30 + Python 70 + 前端 20 个单测 + 54 项接口冒烟 + 4 job 的 GitHub Actions**，
+**一句话**：**Java 47 + Python 70 + 前端 20 个单测 + 54 项接口冒烟 + 4 job 的 GitHub Actions**，
 每次 push 自动跑。
 
 **测试分层**
@@ -1094,7 +1095,7 @@ score = 1 / rank(第一条命中文档)
 **CI 四个 job**
 
 ```yaml
-backend:   mvn -B -ntp verify        # 30 个测试 + 打包
+backend:   mvn -B -ntp verify        # 47 个测试 + 打包
 ai:        pytest tests -q + 起服务打 /health
 web-admin: pnpm install --frozen-lockfile && typecheck && build
 web-patient: 同上
@@ -1148,7 +1149,7 @@ web-patient: 同上
 
 1. **AI 对话**：多模型路由与 provider 配额、👍/👎 反馈闭环、语义缓存跨实例共享（Redis）
 2. **Agent 工具**：多步推理的时序可视化、工具失败的自愈重试
-3. **高并发**：`StreamGuard` 下沉 Redis、按 P95 首字延迟自适应调整线程池、慢客户端背压
+3. **高并发**：按 P95 首字延迟自适应调整线程池、限流窗口从固定改成滑动
 
 其余方向（多端、对象存储迁移、K8s 编排）对"证明 AI 工程能力"这件事边际收益低，不做。
 
@@ -1611,6 +1612,109 @@ rule_plan（业务约束）  llm_plan（多跳推理）
 
 ---
 
+<a id="q27"></a>
+
+### Q27. 多实例部署时并发闸门怎么办？慢客户端怎么处理？
+
+**一句话**：闸门必须在**共享存储**上，否则每个实例各限各的；Redis 不可用时
+**降级到本机**而不是拒绝服务；慢客户端超过阈值直接断开，别让它占着线程。
+
+**原实现的问题**
+
+```java
+private final Semaphore globalPermits;   // JVM 内
+```
+
+3 个实例、上限 200 → 实际能同时跑 600 条流。单机能扛，是因为只有一台；
+一上多实例，这个限制就形同虚设。这是**架构级**问题，不是参数问题。
+
+**抽象 + 三种实现**
+
+| 实现 | 场景 | 关键点 |
+|---|---|---|
+| `LocalStreamGate` | 单实例 | 信号量 + 每用户计数 |
+| `RedisStreamGate` | 多实例 | Lua 原子脚本 + `EXPIRE` 租约 |
+| `ResilientStreamGate` | 默认 | 优先 Redis，异常降级本机 |
+
+**为什么必须用 Lua**
+
+`GET` 判断和 `INCR` 占用如果分两次发，中间会被其他实例插进来，
+两边都看到 `cur=199 < 200`，结果 `active=201`。Lua 在 Redis 里单线程执行，
+天然原子：
+
+```lua
+local cur = tonumber(redis.call('GET', KEYS[1]) or '0')
+if cur >= tonumber(ARGV[1]) then return 0 end
+if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+redis.call('INCR', KEYS[1]); redis.call('EXPIRE', KEYS[1], ARGV[2])
+redis.call('SET', KEYS[2], '1', 'EX', ARGV[2])
+return 1
+```
+
+**`EXPIRE` 是给崩溃准备的**：实例被 kill 时不会执行 `release`，
+计数器会永远卡在 200。给它一个租约（180s），崩溃后自然归零。
+
+**降级方向为什么是「本机」而不是「拒绝」**
+
+```java
+try {
+    return primary.tryAcquire(id);        // Redis
+} catch (Exception ex) {
+    return fallback.tryAcquire(id);       // 本机信号量
+}
+```
+
+如果 Redis 抖动就 `return false`，等于**保护下游保护到业务不可用**。
+降级的代价是配额不精确（每台实例各 200），但这比"所有用户都聊不了"好得多。
+同时打点 `ai.stream.gate.degrade`，运维能看到降级发生。
+
+**慢客户端背压**
+
+`SseEmitter.send` 在客户端读得慢时会阻塞（内核 socket 缓冲区满）。
+一个卡住的手机能占住一个工作线程直到 120s 超时。现在每次写入计时：
+
+```java
+long begin = System.nanoTime();
+emitter.send(event);
+long cost = (System.nanoTime() - begin) / 1_000_000;
+if (cost > slowThresholdMs) { listener.accept(cost); markClosed("慢客户端"); return false; }
+```
+
+阈值默认 800ms，命中即断开并打点 `ai.stream.slow_client`。
+
+**实测**（本机没有 Redis，走降级路径）
+
+```
+WARN Redis 不可达，流式闸门退到本机模式（配额 200）
+✓ 串行请求正常放行        status=200
+✓ 同一用户并发 3 条       statuses=429,200,429
+✓ 配额释放后可再次对话    status=200
+✓ 运行态暴露 gateMode     gateMode=local
+```
+
+**测试怎么做的（没有 Redis 服务）**
+
+- `LocalStreamGateTest`：真实并发 40 线程抢 5 个配额，断言只发放 5 个
+- `RedisStreamGateTest`：Mock `StringRedisTemplate`，验证脚本返回 1/0/null 的三种语义、
+  `KEYS` 是「全局 + 用户」两个键、脚本参数
+- `ResilientStreamGateTest`：主实现抛异常 → 降级放行 + 计数；恢复后标记复位
+- `SseSessionTest`：mock 一个 `send` 阻塞 60ms，断言 20ms 阈值触发断连
+
+> 诚实说明：Redis 路径是**单测 + 代码审查**级别验证的，没有真机集成测试。
+> 上生产前应该在预发环境跑一次「两个实例 + 一个 Redis」的联调。
+
+**可能的追问**
+
+- *「每用户互斥在分布式下准吗？」* → 用户 key 带实例 ID，保证同一实例内互斥；
+  跨实例的严格互斥需要额外维护用户集合，我优先保证**全局配额**准确。
+  真要严格，可以把用户 key 去掉实例后缀（代价是实例重启后残留租约）。
+- *「为什么不直接用 Redisson 的 RSemaphore？」* → 可以，但会多一个依赖；
+  Lua 脚本只有 6 行，行为完全可控。选型上我倾向"依赖少、行为透明"。
+- *「慢客户端断开会不会误伤？」* → 阈值 800ms 对正常网络很宽松；
+  真正会触发的是"手机锁屏/切后台"这类场景，断开正是我们想要的。
+
+---
+
 ## 附录：一页纸速查
 
 | 主题 | 关键数字 |
@@ -1623,12 +1727,13 @@ rule_plan（业务约束）  llm_plan（多跳推理）
 | 性能 | REST 789 QPS / P99 115ms · SSE 64 并发 100% |
 | AI 扩展 | 1 worker 98 QPS → 4 worker 292 QPS（P95 673→308ms） |
 | 评测 | 80 条 · Recall@5 0.9848 · MRR 0.8952 · 拒答 1.0 · 工具 1.0 |
-| 测试 | Java 30 · Python 70 · 前端 20 · 冒烟 54 · 上传 e2e 11 · CI 4 job |
+| 测试 | Java 47 · Python 70 · 前端 20 · 冒烟 54 · 上传 e2e 11 · CI 4 job |
 | 上传 | ≤5MB · ≤4000 万像素 · 仅 JPG/PNG · 单帖 ≤9 张 · SHA-256 去重 |
 | 审核 | 异步（threadpool 2/4/200）· 发帖 P50 15ms · 补偿扫描 60s/2min/20 条 |
 | 语义缓存 | 四重护栏 · 阈值 0.80 · 命中 P50 22ms vs 未命中 2970ms（-99.2%） |
 | 反馈 | 👍/👎 落库（一人一票）· 点踩原因 5 类 · badcase 可导出评测草稿 |
 | 工具 | 两级规划（规则+LLM 取并集，上限 4）· 会话内复用 60s · 9 次调用省 4 次 |
+| 闸门 | StreamGate 抽象 · Redis Lua 原子配额 · 故障降级本机 · 慢客户端 800ms 断开 |
 | 延迟 | 真实模型首字 1.16–1.52s · 完整回答 2.46–3.18s |
 
 ---

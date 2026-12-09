@@ -5,7 +5,7 @@
 >
 > **代码仓库**：<https://github.com/HNUXCH/glucopilot>
 > **CI 状态**：[![CI](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/HNUXCH/glucopilot/actions/workflows/ci.yml)
-> （后端 30 + Python 70 + 前端 20 个测试，加两个前端 typecheck/build，每次 push 自动运行）
+> （后端 47 + Python 70 + 前端 20 个测试，加两个前端 typecheck/build，每次 push 自动运行）
 
 ---
 
@@ -194,8 +194,10 @@ core 32 / max 256 / queue 32 / AbortPolicy。
 
 **Q13：单机 200 并发，多实例怎么办？**
 
-当前 `StreamGuard` 是单机信号量，多实例部署需要换成 Redisson `RSemaphore` 或
-Redis + Lua 的滑动窗口，把"全局 200"改成"每实例 200/N"或者用集中式计数。
+已经抽象出 `StreamGate`：单机用 `LocalStreamGate`（信号量），多实例换
+`RedisStreamGate`（Lua 脚本做「判断 + 占用」原子操作，`INCR` + `EXPIRE` 做租约自愈）。
+默认 `auto` 模式：能连上 Redis 就用分布式，连不上**降级到本机**并打点，
+而不是直接拒绝服务——闸门是为了保护下游，不能反过来把业务打死。
 接口形状已经抽象好了，替换实现不影响业务代码。
 
 **Q14：你怎么保证 SSE 不泄漏许可？**
@@ -266,10 +268,12 @@ SSE + 异步 + 安全框架三者叠加会出现单测和手工点点点都发�
 
 **Q24：如果给你更多时间，你会做什么？**
 
-按优先级：
-1. 语义缓存（相似问题复用，能省 20%~30% 调用）
-2. 用户反馈闭环（👍/👎 落库自动进 badcase 池）
-3. Redis 分布式限流，支持多实例
+已完成：语义缓存、反馈闭环、Redis 分布式闸门、工具结果复用。
+
+按优先级还剩：
+1. 缓存跨实例（语义缓存目前是进程内 LRU，多实例需换 Redis）
+2. 工具失败自愈（单工具失败即降级，可加一次有界重试）
+3. 滑动窗口限流（固定窗口在边界处有 2 倍突发）
 4. 接入真实的糖尿病指南 PDF 做文档解析，替代手写知识库
 5. 把检索抽成独立服务，让多 worker 共享一份索引
 
