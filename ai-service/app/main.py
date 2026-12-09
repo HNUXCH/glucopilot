@@ -29,6 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.agent.java_client import JavaToolClient
+from app.agent.tool_cache import ToolResultCache
 from app.agent.orchestrator import Orchestrator
 from app.agent.tools import ToolRegistry, build_default_registry
 from app.cache.semantic import SemanticCache
@@ -87,6 +88,7 @@ class ServiceContainer:
     java_client: JavaToolClient
     orchestrator: Orchestrator
     cache: SemanticCache
+    tool_cache: ToolResultCache
     model_registry: ModelRegistry
     summarizer: SummarizationService
     eval_runner: EvalRunner
@@ -135,6 +137,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     tool_registry = build_default_registry()
     java_client = JavaToolClient(settings)
     semantic_cache = SemanticCache(settings)
+    tool_result_cache = ToolResultCache(ttl_seconds=settings.tool_cache_ttl_seconds)
     orchestrator = Orchestrator(
         settings=settings,
         provider=provider,
@@ -143,6 +146,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         registry=tool_registry,
         java_client=java_client,
         cache=semantic_cache,
+        tool_cache=tool_result_cache,
     )
 
     model_registry = ModelRegistry(settings)
@@ -160,6 +164,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         java_client=java_client,
         orchestrator=orchestrator,
         cache=semantic_cache,
+        tool_cache=tool_result_cache,
         model_registry=model_registry,
         summarizer=summarizer,
         eval_runner=eval_runner,
@@ -317,6 +322,10 @@ def _register_routes(app: FastAPI) -> None:
         removed = await _container(request).cache.clear()
         log_event(logger, "cache.cleared", removed=removed)
         return {"removed": removed}
+
+    @app.get("/v1/tools/cache/stats", response_model=dict[str, Any], summary="工具结果缓存统计")
+    async def tool_cache_stats(request: Request) -> dict[str, Any]:
+        return await _container(request).tool_cache.stats()
 
     @app.post("/v1/rag/search", response_model=list[RagHit], summary="知识库检索")
     async def rag_search(payload: RagSearchRequest, request: Request) -> list[RagHit]:

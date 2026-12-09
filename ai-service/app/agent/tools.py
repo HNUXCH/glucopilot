@@ -71,6 +71,8 @@ class ToolOutcome:
     data: Any = None
     error: str | None = None
     latency_ms: float = 0.0
+    #: 是否直接命中会话内缓存（命中时不再请求 Java）
+    cached: bool = False
 
     def to_observation(self) -> ToolObservation:
         """转换为 LLM 生成阶段使用的观测对象。"""

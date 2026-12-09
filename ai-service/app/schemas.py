@@ -290,6 +290,7 @@ class ToolPayload(ApiModel):
     arguments: dict[str, Any]
     result: Any
     latency_ms: float
+    cached: bool = Field(default=False, description="是否命中会话内工具结果缓存")
 
 
 class CitationPayload(ApiModel):
