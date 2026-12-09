@@ -93,6 +93,12 @@ app:
     stream-timeout-ms: 120000
     # AI 不可用时是否降级为本地规则回答
     fallback-enabled: true
+    # 并发闸门模式：auto（有 Redis 就分布式，没有退本机）/ local / redis
+    # 多实例部署必须用 redis，否则每台实例各限各的，总并发 = 实例数 × 上限
+    gate-mode: ${APP_AI_GATE_MODE:auto}
+    max-concurrent-streams: ${APP_AI_MAX_CONCURRENT_STREAMS:200}
+    # 单次 SSE 写入超过该毫秒数判定为慢客户端并断开，避免占住工作线程
+    slow-client-threshold-ms: ${APP_AI_SLOW_CLIENT_MS:800}
   security:
     # 登录失败锁定策略
     max-login-attempts: 5

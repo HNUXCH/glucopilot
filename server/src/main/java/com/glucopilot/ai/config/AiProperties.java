@@ -30,6 +30,10 @@ public class AiProperties {
 
     /** 单个用户允许的并发流（正常人只需 1 条） */
     private int maxConcurrentStreamsPerUser = 1;
+    /** 闸门模式：auto / local / redis */
+    private String gateMode = "auto";
+    /** 单次 SSE 写入超过该毫秒数即判定为慢客户端 */
+    private long slowClientThresholdMs = 800;
 
     /** 单用户每小时对话次数上限 */
     private int hourlyQuota = 60;

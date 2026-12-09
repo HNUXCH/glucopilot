@@ -140,7 +140,10 @@ public class AiChatService {
         }
 
         SseEmitter emitter = new SseEmitter(properties.getStreamTimeout().toMillis());
-        SseSession session = new SseSession(emitter);
+        SseSession session = new SseSession(
+                emitter,
+                properties.getSlowClientThresholdMs(),
+                cost -> streamGuard.recordSlowClient());
 
         AtomicBoolean released = new AtomicBoolean(false);
         Runnable releaseOnce = () -> {
@@ -524,7 +527,7 @@ public class AiChatService {
     public Map<String, Object> runtimeStatus() {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("activeStreams", streamGuard.activeCount());
-        map.put("availablePermits", streamGuard.availablePermits());
+        map.put("gateMode", streamGuard.gateMode());
         map.put("circuitState", circuitBreaker.state());
         map.put("maxConcurrentStreams", properties.getMaxConcurrentStreams());
         map.put("aiHealthy", aiClient.healthCheck());

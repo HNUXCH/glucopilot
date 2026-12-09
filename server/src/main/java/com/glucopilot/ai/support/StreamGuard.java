@@ -5,9 +5,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Semaphore;
+import com.glucopilot.ai.support.gate.StreamGate;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
 
@@ -29,14 +27,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class StreamGuard {
 
-    private final Semaphore globalPermits;
-    private final int perUserLimit;
-
-    /** 每个用户当前持有的许可数 */
-    private final Map<Long, Integer> userHolds = new ConcurrentHashMap<>();
+    private final StreamGate gate;
 
     private final AtomicLong activeStreams = new AtomicLong();
     private final MeterRegistry meterRegistry;
+    private final Counter slowClientCounter;
 
     private final Counter rejectedCounter;
     private final Counter successCounter;
@@ -45,10 +40,12 @@ public class StreamGuard {
     private final Timer ttftTimer;
     private final Timer durationTimer;
 
-    public StreamGuard(AiProperties properties, MeterRegistry meterRegistry) {
-        this.globalPermits = new Semaphore(properties.getMaxConcurrentStreams(), true);
-        this.perUserLimit = properties.getMaxConcurrentStreamsPerUser();
+    public StreamGuard(AiProperties properties, MeterRegistry meterRegistry, StreamGate gate) {
+        this.gate = gate;
         this.meterRegistry = meterRegistry;
+        this.slowClientCounter = Counter.builder("ai.stream.slow_client")
+                .description("写入阻塞超时被判定为慢客户端的次数")
+                .register(meterRegistry);
 
         this.rejectedCounter = Counter.builder("ai.stream.rejected")
                 .description("因并发/配额被拒绝的流式请求数").register(meterRegistry);
@@ -63,6 +60,9 @@ public class StreamGuard {
         Gauge.builder("ai.stream.active", activeStreams, AtomicLong::get)
                 .description("当前活跃的 SSE 流数量")
                 .register(meterRegistry);
+        Gauge.builder("ai.stream.gate.distributed", gate, g -> g.distributed() ? 1 : 0)
+                .description("闸门是否跨实例共享配额（1=分布式）")
+                .register(meterRegistry);
     }
 
     /**
@@ -71,15 +71,7 @@ public class StreamGuard {
      * @return true 表示获取成功，调用方必须在 finally 中 {@link #release(Long)}
      */
     public boolean tryAcquire(Long patientId) {
-        // 每用户互斥：CAS 语义，避免同一用户并发开流
-        Integer current = userHolds.merge(patientId, 1, Integer::sum);
-        if (current > perUserLimit) {
-            userHolds.merge(patientId, -1, Integer::sum);
-            rejectedCounter.increment();
-            return false;
-        }
-        if (!globalPermits.tryAcquire()) {
-            userHolds.merge(patientId, -1, Integer::sum);
+        if (!gate.tryAcquire(patientId)) {
             rejectedCounter.increment();
             return false;
         }
@@ -88,18 +80,25 @@ public class StreamGuard {
     }
 
     public void release(Long patientId) {
-        userHolds.computeIfPresent(patientId, (k, v) -> v <= 1 ? null : v - 1);
-        globalPermits.release();
+        gate.release(patientId);
         activeStreams.decrementAndGet();
+    }
+
+    /** 闸门实现模式（local / redis），启动日志与巡检用。 */
+    public String gateMode() {
+        return gate.mode();
+    }
+
+    /** 记录一次慢客户端（写入阻塞超时）。 */
+    public void recordSlowClient() {
+        slowClientCounter.increment();
     }
 
     public long activeCount() {
         return activeStreams.get();
     }
 
-    public int availablePermits() {
-        return globalPermits.availablePermits();
-    }
+
 
     public void recordSuccess() {
         successCounter.increment();
